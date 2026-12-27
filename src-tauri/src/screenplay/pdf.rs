@@ -9,12 +9,12 @@ use chrono::Datelike;
 use serde_json::Value;
 use std::collections::HashMap;
 use typst::diag::FileResult;
-use typst::foundations::{Bytes, Datetime};
-use typst::layout::PagedDocument;
-use typst::syntax::{FileId, Source, VirtualPath};
+use typst::foundations::{Bytes, Datetime, Duration};
+use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
+use typst_layout::PagedDocument;
 
 /// Represents font data needed for PDF embedding.
 ///
@@ -1251,11 +1251,17 @@ impl ScreenplayWorld {
         // The `iter()` call borrows each font rather than consuming it.
         let font_book = FontBook::from_fonts(fonts.iter());
 
-        // Create the source file with a "fake" FileId (not tied to a real file path).
-        // `FileId::new_fake()` generates a unique ID for virtual/in-memory files.
+        // Create the in-memory source file (not tied to a real file on disk).
         // `VirtualPath::new()` creates a virtual path — not a real filesystem path,
-        // just an identifier Typst uses internally.
-        let source = Source::new(FileId::new_fake(VirtualPath::new("/main.typ")), markup);
+        // just an identifier Typst uses internally. It returns a `Result` because
+        // some paths are invalid; `?` passes any error up to our caller.
+        // `FileId::new()` returns the same ID every time for the same path. Typst
+        // never frees IDs and can only hold about 65,000, so we reuse one rather
+        // than making a new one for every export.
+        let path = VirtualPath::new("/main.typ")
+            .map_err(|e| format!("Invalid virtual path for Typst source: {e:?}"))?;
+        let file_id = FileId::new(RootedPath::new(VirtualRoot::Project, path));
+        let source = Source::new(file_id, markup);
 
         Ok(Self {
             source,
@@ -1331,13 +1337,12 @@ impl World for ScreenplayWorld {
     }
 
     /// Returns the current date for Typst's `#datetime.today()` function.
-    /// The `offset` parameter is a UTC offset in hours — if None, we use local time.
+    /// The `offset` parameter is a UTC offset as a `Duration` — if None, we use local time.
     /// We use the `chrono` crate for date handling.
-    fn today(&self, offset: Option<i64>) -> Option<Datetime> {
-        let now = if let Some(offset_hours) = offset {
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        let now = if let Some(utc_offset) = offset {
             // `FixedOffset::east_opt` creates a timezone with the given offset in seconds.
-            // We multiply hours by 3600 to convert to seconds.
-            let offset = chrono::FixedOffset::east_opt(offset_hours as i32 * 3600)?;
+            let offset = chrono::FixedOffset::east_opt(utc_offset.seconds() as i32)?;
             chrono::Utc::now().with_timezone(&offset).date_naive()
         } else {
             // Use the local timezone if no offset specified

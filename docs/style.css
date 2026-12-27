@@ -1,5 +1,5 @@
 /* Scriptty website. The colours come from the app icon: night blue and white,
-   plus the yellow of the tea shop's bulb. Both typefaces are by SMC. */
+   plus the yellow of the tea shop's bulb. All the typefaces are by SMC. */
 @font-face {
 	font-family: Nupuram;
 	src: url(fonts/Nupuram-Bold.woff2) format('woff2');
@@ -16,6 +16,13 @@
 	font-family: Manjari;
 	src: url(fonts/Manjari-Bold.woff2) format('woff2');
 	font-weight: 700;
+	font-display: swap;
+}
+
+/* Holds only the letters on the tea shop's sign */
+@font-face {
+	font-family: Chilanka;
+	src: url(fonts/Chilanka-sign.woff2) format('woff2');
 	font-display: swap;
 }
 
@@ -49,8 +56,7 @@ body {
 h1,
 h2,
 .brand,
-.btn,
-.sign {
+.btn {
 	font-family: Nupuram, Manjari, sans-serif;
 	font-weight: 700;
 }
@@ -248,7 +254,8 @@ summary {
 	fill: var(--bg);
 }
 .sign {
-	font-size: 38px;
+	font-family: Chilanka, Manjari, sans-serif;
+	font-size: 40px;
 	fill: currentColor;
 	stroke: none;
 }

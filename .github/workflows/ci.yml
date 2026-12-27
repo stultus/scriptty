@@ -7,14 +7,20 @@ on:
     branches: [main]
 
 # Cancel an in-flight CI run when a new commit is pushed to the same branch /
-# PR — saves CI minutes and keeps the head of the queue current.
+# PR — saves CI minutes and keeps the head of the queue current. Runs on main
+# are left to finish, because only they save the Rust cache that PRs reuse.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege: nothing in this workflow needs more than read access.
 permissions:
   contents: read
+
+# Skip debug info: builds are faster and the Rust caches much smaller.
+# Panic messages keep their file and line; only backtraces lose line numbers.
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   rust:
@@ -38,6 +44,10 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ matrix.os }}
+          # PRs can only read their own caches and main's. If every PR saved
+          # ~4 GB, the repo's 10 GB limit would evict main's and leave most
+          # PRs building from scratch — so only main saves.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Tauri pulls webkit at build time even for `cargo check` / `cargo test`,
       # so we install the same Linux deps the release job uses.
@@ -95,7 +105,6 @@ jobs:
     name: Build — full Tauri app (Linux, debug)
     runs-on: ubuntu-22.04
     timeout-minutes: 25
-    needs: [rust, frontend]
     steps:
       - uses: actions/checkout@v7
 
@@ -107,6 +116,8 @@ jobs:
         with:
           workspaces: src-tauri
           key: build-linux-debug
+          # Only main saves — see the note in the `rust` job.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Linux dependencies
         run: |

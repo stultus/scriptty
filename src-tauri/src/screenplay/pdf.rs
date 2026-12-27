@@ -407,7 +407,17 @@ fn escape_line_starts(escaped: &str) -> String {
             let body = line.trim_start();
             // Byte length of the leading whitespace, so we can keep it as typed.
             let indent = &line[..line.len() - body.len()];
-            if body.starts_with(['-', '+', '=']) {
+            // `strip_prefix` returns `Some(rest)` when the line starts with "-".
+            // Escape only a list marker ("- ", or a lone "-" whose space may be
+            // in the next fragment) and "-?" (a soft hyphen). Leave "--" and
+            // "---" alone so Typst still turns them into proper dashes.
+            let is_dash_marker = body.strip_prefix('-').is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == '?')
+            });
+            // A leading "." may follow digits from the previous fragment
+            // ("1983" + ". Kochi"). ".." is left alone so "..." stays an ellipsis.
+            let is_lone_full_stop = body.starts_with('.') && !body.starts_with("..");
+            if is_dash_marker || is_lone_full_stop || body.starts_with(['+', '=']) {
                 return format!("{indent}\\{body}");
             }
             // For "1983. Kochi", escape the full stop after the digits.
@@ -427,16 +437,21 @@ fn escape_line_starts(escaped: &str) -> String {
 /// - U+2007 FIGURE SPACE → regular space
 /// - U+202F NARROW NO-BREAK SPACE → regular space
 /// - U+FEFF ZERO WIDTH NO-BREAK SPACE → removed
+/// - Every other line separator Typst recognises → `\n`, so line-based code
+///   such as `escape_line_starts` sees the same lines Typst does
 ///
 /// Many Malayalam keyboards and IMEs insert non-breaking spaces, which
 /// prevent Typst from wrapping text and cause it to overflow page margins.
 /// ZWJ (U+200D) and ZWNJ (U+200C) are kept — they're meaningful for
 /// Malayalam glyph rendering.
 fn normalize_whitespace(text: &str) -> String {
-    text.chars()
+    // Collapse Windows line endings first so "\r\n" becomes one newline, not two.
+    text.replace("\r\n", "\n")
+        .chars()
         .filter_map(|c| match c {
             '\u{00A0}' | '\u{2007}' | '\u{202F}' => Some(' '),
             '\u{FEFF}' => None,
+            '\r' | '\u{000B}' | '\u{000C}' | '\u{0085}' | '\u{2028}' | '\u{2029}' => Some('\n'),
             _ => Some(c),
         })
         .collect()
@@ -2838,6 +2853,8 @@ mod tests {
             "1983. Kochi.",
             "  - indented",
             "one\n- two",
+            "one\r- two",
+            "one\u{2028}- two",
         ] {
             for marks in [json!([]), json!([{ "type": "bold" }])] {
                 let action = json!({ "type": "action", "content": [
@@ -2868,6 +2885,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_escape_line_starts() {
+        assert_eq!(escape_line_starts("- x"), "\\- x");
+        assert_eq!(escape_line_starts("-"), "\\-");
+        assert_eq!(escape_line_starts("1983. Kochi"), "1983\\. Kochi");
+        // The digits can sit in the previous text fragment
+        assert_eq!(escape_line_starts(". Kochi"), "\\. Kochi");
+        // Dashes and ellipses keep their typographic conversion
+        for unchanged in ["-- x", "--- x", "-Ravi", "... x", "a - b", "1983"] {
+            assert_eq!(escape_line_starts(unchanged), unchanged);
+        }
+    }
+
+    #[test]
+    fn test_normalize_whitespace_line_separators() {
+        assert_eq!(normalize_whitespace("a\r\nb\rc\u{2029}d"), "a\nb\nc\nd");
     }
 
     #[test]

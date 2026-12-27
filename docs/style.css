@@ -1,0 +1,571 @@
+/* Scriptty website. The colours come from the app icon: night blue and white,
+   plus the yellow of the tea shop's bulb. Both typefaces are by SMC. */
+@font-face {
+	font-family: Nupuram;
+	src: url(fonts/Nupuram-Bold.woff2) format('woff2');
+	font-weight: 700;
+	font-display: swap;
+}
+@font-face {
+	font-family: Manjari;
+	src: url(fonts/Manjari-Regular.woff2) format('woff2');
+	font-weight: 400;
+	font-display: swap;
+}
+@font-face {
+	font-family: Manjari;
+	src: url(fonts/Manjari-Bold.woff2) format('woff2');
+	font-weight: 700;
+	font-display: swap;
+}
+
+:root {
+	--night: #0b1d5b;
+	--deep: #071750;
+	--day: #e3ecff;
+	--paper: #ffffff;
+	--bulb: #ffc940;
+	--soft: #46548a;
+	--bg: var(--paper);
+	--gap: clamp(72px, 10vw, 136px);
+}
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+html {
+	scroll-behavior: smooth;
+	-webkit-text-size-adjust: 100%;
+}
+body {
+	font:
+		400 19px/1.6 Manjari,
+		sans-serif;
+	color: var(--night);
+	background: var(--paper);
+	overflow-x: hidden;
+}
+h1,
+h2,
+.brand,
+.btn,
+.sign {
+	font-family: Nupuram, Manjari, sans-serif;
+	font-weight: 700;
+}
+h1 {
+	font-size: clamp(42px, 6vw, 80px);
+	line-height: 1.12;
+	text-wrap: balance;
+}
+h2 {
+	font-size: clamp(32px, 4vw, 50px);
+	line-height: 1.12;
+	text-wrap: balance;
+}
+a {
+	color: inherit;
+	text-underline-offset: 0.2em;
+	text-decoration-thickness: 1px;
+}
+a:hover {
+	text-decoration-thickness: 2px;
+}
+:focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 4px;
+	border-radius: 4px;
+}
+img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+.wrap {
+	width: min(1180px, 100% - 48px);
+	margin-inline: auto;
+}
+.small {
+	font-size: 16px;
+}
+.defs {
+	position: absolute;
+}
+.skip {
+	position: absolute;
+	left: -999px;
+}
+.skip:focus {
+	left: 16px;
+	top: 16px;
+	z-index: 2;
+	padding: 8px 16px;
+	background: var(--bulb);
+	color: var(--night);
+}
+kbd {
+	font: inherit;
+	font-size: 0.86em;
+	line-height: 1;
+	display: inline-block;
+	padding: 0.38em 0.55em 0.22em;
+	border: 1.5px solid currentColor;
+	border-radius: 6px;
+	white-space: nowrap;
+}
+
+/* Night: header, opening scene, footer */
+.night {
+	--bg: var(--night);
+	background: var(--night);
+	color: #fff;
+}
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	padding-block: 22px;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-size: 26px;
+	line-height: 1;
+	text-decoration: none;
+}
+.mark {
+	width: 42px;
+	height: 39px;
+}
+nav {
+	display: flex;
+	gap: 30px;
+	font-size: 17px;
+}
+nav a {
+	text-decoration: none;
+	padding-block: 8px;
+}
+nav a:hover {
+	text-decoration: underline;
+}
+.hero-text {
+	padding-top: clamp(32px, 3.4vw, 52px);
+}
+.lead {
+	font-size: clamp(20px, 1.9vw, 24px);
+	line-height: 1.5;
+	max-width: 33em;
+	margin-top: 22px;
+}
+.hero .small {
+	margin-top: 18px;
+}
+
+/* Download */
+.get {
+	margin-top: 32px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 14px 26px;
+}
+.btn {
+	display: inline-block;
+	padding: 17px 28px 15px;
+	border-radius: 14px;
+	background: var(--bulb);
+	color: var(--deep);
+	font-size: 21px;
+	line-height: 1.2;
+	text-decoration: none;
+}
+.btn:hover {
+	background: #ffd873;
+}
+.get details {
+	position: relative;
+}
+summary {
+	cursor: pointer;
+}
+.get summary:not(.btn) {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	padding-block: 8px;
+}
+.get summary {
+	list-style: none;
+}
+.get summary::-webkit-details-marker {
+	display: none;
+}
+.get ul {
+	position: absolute;
+	z-index: 1;
+	top: 100%;
+	left: 0;
+	width: max-content;
+	list-style: none;
+	padding: 8px;
+	background: #fff;
+	color: var(--night);
+	border: 2px solid var(--night);
+	border-radius: 14px;
+}
+.get li a {
+	display: block;
+	padding: 10px 14px 8px;
+	border-radius: 8px;
+	text-decoration: none;
+}
+.get li a:hover {
+	background: var(--day);
+}
+
+/* Drawings */
+.scene {
+	display: block;
+	width: 100%;
+	height: clamp(300px, 34.7vw, 640px);
+	margin-top: 0;
+}
+.line,
+.line .fill {
+	stroke: currentColor;
+	stroke-width: 4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.line {
+	fill: none;
+}
+.fill {
+	fill: var(--bg);
+}
+.sign {
+	font-size: 38px;
+	fill: currentColor;
+	stroke: none;
+}
+.faint {
+	opacity: 0.42;
+}
+.glow {
+	fill: var(--bulb);
+	opacity: 0.16;
+}
+.bulb,
+.sun {
+	fill: var(--bulb);
+}
+.lamp {
+	stroke: #ff5a4a;
+	stroke-width: 9;
+	stroke-linecap: round;
+}
+.rain {
+	opacity: 0.3;
+	stroke-width: 3;
+	stroke-dasharray: 26 74;
+}
+.rain path {
+	animation: rain 1.1s linear infinite;
+}
+.rain path:nth-child(2) {
+	animation-delay: -0.62s;
+}
+.rain path:nth-child(3) {
+	animation-delay: -0.28s;
+}
+.rain path:nth-child(4) {
+	animation-delay: -0.87s;
+}
+.swing {
+	transform-origin: 444px 184px;
+	animation: swing 4.5s ease-in-out infinite alternate;
+}
+@keyframes rain {
+	to {
+		stroke-dashoffset: -100;
+	}
+}
+@keyframes swing {
+	from {
+		transform: rotate(-5deg);
+	}
+	to {
+		transform: rotate(5deg);
+	}
+}
+
+/* Sections */
+main > section:not(.hero, .morning) {
+	padding-block: var(--gap);
+}
+.pale {
+	--bg: var(--day);
+	background: var(--day);
+}
+#questions {
+	padding-top: 0 !important;
+}
+.copy {
+	max-width: 36em;
+}
+.copy p {
+	margin-top: 18px;
+}
+
+/* Try it */
+.try {
+	display: grid;
+	grid-template-columns: 1fr 1.08fr;
+	gap: clamp(36px, 6vw, 88px);
+	align-items: center;
+}
+.lines {
+	display: grid;
+	justify-items: start;
+	gap: 10px;
+	margin-top: 16px;
+}
+button {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.lines button {
+	padding: 9px 16px 6px;
+	border: 0;
+	border-radius: 10px;
+	background: var(--day);
+	text-align: left;
+}
+.lines button:hover {
+	background: #cfdeff;
+}
+.lines b {
+	margin-right: 0.5em;
+}
+.sheet {
+	padding: clamp(28px, 4vw, 54px);
+	border: 4px solid var(--night);
+	border-radius: 30px 26px 34px 24px / 26px 34px 24px 32px;
+}
+.sheet p {
+	margin-bottom: 20px;
+}
+.sheet .slug {
+	font-weight: 700;
+}
+.slug span {
+	margin-right: 0.4em;
+}
+.cue {
+	display: block;
+	font-weight: 700;
+	text-align: center;
+}
+.sheet p.cue {
+	margin-bottom: 0;
+}
+.speech {
+	text-align: center;
+}
+textarea {
+	display: block;
+	width: 100%;
+	margin-top: 4px;
+	padding: 14px 16px 8px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--day);
+	color: inherit;
+	font: inherit;
+	font-size: 24px;
+	line-height: 1.5;
+	text-align: center;
+	resize: none;
+}
+textarea::placeholder {
+	color: var(--soft);
+	opacity: 1;
+}
+.mode {
+	margin-top: 14px;
+	text-align: center;
+	font-size: 16px;
+}
+.mode button {
+	padding: 6px;
+	border: 0;
+	background: none;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+/* App pictures and keys */
+.shot {
+	width: 100%;
+	border: 4px solid var(--night);
+	border-radius: 18px;
+}
+.guide {
+	display: grid;
+	grid-template-columns: 2.1fr 1fr;
+	gap: clamp(28px, 4vw, 56px);
+	align-items: center;
+	margin-block: 44px 20px;
+}
+table {
+	border-collapse: collapse;
+	width: 100%;
+}
+caption {
+	text-align: left;
+	font-weight: 700;
+	padding-bottom: 8px;
+}
+th,
+td {
+	display: block;
+	text-align: left;
+	font-weight: 400;
+}
+tr {
+	display: block;
+	padding-block: 9px;
+}
+td {
+	padding-top: 5px;
+}
+
+/* PDFs */
+.pages {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: clamp(20px, 4vw, 56px);
+	margin-top: 44px;
+}
+.pages img {
+	border: 4px solid var(--night);
+	border-bottom: 0;
+	border-radius: 14px 14px 0 0;
+	mask: linear-gradient(#000 82%, transparent);
+	-webkit-mask: linear-gradient(#000 82%, transparent);
+}
+figcaption {
+	text-align: center;
+	font-weight: 700;
+}
+.shoot .shot {
+	margin-top: 44px;
+}
+
+/* Also in the app, questions */
+.more {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 34px clamp(32px, 7vw, 100px);
+	margin-top: 36px;
+}
+dt {
+	font-weight: 700;
+	font-size: 22px;
+}
+.faq {
+	margin-top: 24px;
+	max-width: 44em;
+}
+.faq summary {
+	font-weight: 700;
+	font-size: 21px;
+	padding-block: 12px;
+}
+.faq p {
+	padding: 0 0 14px 1.05em;
+}
+
+/* Morning */
+.morning {
+	--bg: var(--day);
+	background: var(--day);
+	padding-top: var(--gap);
+}
+.foot {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 32px 48px;
+	padding-block: 64px 48px;
+}
+.foot h2 {
+	font:
+		700 19px/1.4 Manjari,
+		sans-serif;
+}
+.foot .small {
+	grid-column: 1 / -1;
+	margin-top: 16px;
+}
+
+@media (max-width: 860px) {
+	.try,
+	.guide,
+	.foot {
+		grid-template-columns: 1fr;
+	}
+	tr {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 16px;
+	}
+	td {
+		padding: 0;
+		text-align: right;
+	}
+}
+@media (max-width: 600px) {
+	body {
+		font-size: 18px;
+	}
+	.bar {
+		flex-wrap: wrap;
+		gap: 6px 20px;
+		padding-block: 16px 8px;
+	}
+	nav {
+		flex-wrap: wrap;
+		gap: 0 20px;
+		font-size: 16px;
+	}
+	.more,
+	.pages {
+		grid-template-columns: 1fr;
+	}
+	.pages img {
+		aspect-ratio: 1240 / 1000;
+		object-fit: cover;
+		object-position: top;
+	}
+	/* Keep the app readable: show its left part instead of shrinking it all */
+	.shot {
+		aspect-ratio: 4 / 3.4;
+		object-fit: cover;
+		object-position: left top;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+	.rain path,
+	.swing {
+		animation: none;
+	}
+}

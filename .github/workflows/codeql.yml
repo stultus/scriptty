@@ -26,15 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Covers .ts and the <script> blocks of .svelte files.
-          - language: javascript-typescript
-            build-mode: none
-          # src-tauri backend. build-mode none = no compilation needed,
-          # so the WebKit/GTK system deps of a full Tauri build aren't
-          # required on the runner.
-          - language: rust
-            build-mode: none
+        # javascript-typescript covers .ts and the <script> blocks of .svelte
+        # files. rust covers the src-tauri backend; its scan takes 6-8 minutes,
+        # so it runs on main and weekly but not on pull requests.
+        language: ${{ fromJSON(github.event_name == 'pull_request' && '["javascript-typescript"]' || '["javascript-typescript", "rust"]') }}
 
     steps:
       - name: Checkout
@@ -44,7 +39,9 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          # No compilation needed, so the WebKit/GTK system deps of a full
+          # Tauri build aren't required on the runner.
+          build-mode: none
           queries: security-and-quality
 
       - name: Perform CodeQL Analysis

@@ -24,8 +24,9 @@ log = "0.4"
 tauri = { version = "2.12.5", features = [] }
 tauri-plugin-log = "2.10.1"
 tauri-plugin-dialog = "2.8.4"
-typst = "0.14"
-typst-pdf = "0.14"
+typst = "0.15"
+typst-layout = "0.15"
+typst-pdf = "0.15"
 chrono = "0.4"
 comemo = "0.5"
 tauri-plugin-fs = "2.7.1"
@@ -34,4 +35,4 @@ tauri-plugin-deep-link = "2.6.3"
 # Pure-Rust XML pull-parser (MIT). Used by the Final Draft (.fdx) importer
 # in `screenplay::fdx_import` — `quick-xml` handles BOM, entity decoding,
 # and whitespace per the XML 1.0 spec, which we don't want to re-implement.
-quick-xml = "0.39"
+quick-xml = "0.42"

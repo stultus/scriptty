@@ -29,6 +29,7 @@ use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::Event;
 use quick_xml::name::QName;
 use quick_xml::reader::Reader;
+use quick_xml::XmlVersion;
 use serde_json::{json, Value};
 
 /// Counts and warnings reported back to the frontend so the import-summary
@@ -60,6 +61,10 @@ pub struct FdxImportSummary {
     pub warnings: Vec<String>,
 }
 
+/// Final Draft files are XML 1.0. The version only affects which characters
+/// count as line breaks.
+const FDX_XML_VERSION: XmlVersion = XmlVersion::Explicit1_0;
+
 /// Parse a `.fdx` file into a Film-shaped `ScreenplayDocument` plus an
 /// import summary. Returns `Err` only on malformed XML; everything else
 /// the importer encounters either maps to a Scriptty concept or gets
@@ -88,24 +93,21 @@ pub fn parse_fdx(input: &str) -> Result<(ScreenplayDocument, FdxImportSummary), 
                 e
             )
         })? {
-            Event::Start(e) => handle_start(&e, &mut state, &reader)?,
+            Event::Start(e) => handle_start(&e, &mut state)?,
             Event::Empty(e) => {
                 // Self-closing: handle as Start+End back-to-back. Empty
                 // elements occur in real FDX for spacers (`<Text/>`) and
                 // attribute-only nodes (`<Page Number="1A"/>`).
-                handle_start(&e, &mut state, &reader)?;
+                handle_start(&e, &mut state)?;
                 handle_end(e.name(), &mut state, &mut summary)?;
             }
             Event::Text(e) => {
                 // quick-xml 0.38 emits entity references as their own
                 // `GeneralRef` events instead of inlining them into
                 // Text. So a Text event's content is already free of
-                // entities — `xml_content()` is decode + EOL-normalise,
+                // entities — `xml_content()` only normalises line endings,
                 // no entity unescape needed.
-                let text = e
-                    .xml_content()
-                    .map_err(|err| format!("XML text decode error: {err}"))?
-                    .into_owned();
+                let text = e.xml_content(FDX_XML_VERSION).into_owned();
                 handle_text(&text, &mut state);
             }
             Event::GeneralRef(e) => {
@@ -123,10 +125,8 @@ pub fn parse_fdx(input: &str) -> Result<(ScreenplayDocument, FdxImportSummary), 
                     let s = ch.to_string();
                     handle_text(&s, &mut state);
                 } else {
-                    let name = e
-                        .decode()
-                        .map_err(|err| format!("XML entity decode error: {err}"))?;
-                    if let Some(resolved) = resolve_predefined_entity(&name) {
+                    // `&e` borrows the event as a plain `&str` (the entity name).
+                    if let Some(resolved) = resolve_predefined_entity(&e) {
                         handle_text(resolved, &mut state);
                     }
                     // Else: custom entity, silently dropped — FDX uses
@@ -259,11 +259,7 @@ struct TitlePageLine {
 
 // ─── Event handlers ──────────────────────────────────────────────────────────
 
-fn handle_start(
-    e: &quick_xml::events::BytesStart,
-    state: &mut ParseState,
-    reader: &Reader<&[u8]>,
-) -> Result<(), String> {
+fn handle_start(e: &quick_xml::events::BytesStart, state: &mut ParseState) -> Result<(), String> {
     let local = local_name(e.name());
     state.elem_stack.push(local.clone());
 
@@ -290,7 +286,7 @@ fn handle_start(
             // value is informational only — readers should be lenient.
             for attr in e.attributes().flatten() {
                 if local_name(attr.key) == "Version" {
-                    state.fdx_version = Some(decode_attr(&attr, reader)?);
+                    state.fdx_version = Some(decode_attr(&attr)?);
                 }
             }
         }
@@ -320,8 +316,8 @@ fn handle_start(
             let mut had_number = false;
             for attr in e.attributes().flatten() {
                 match local_name(attr.key).as_str() {
-                    "Type" => type_attr = decode_attr(&attr, reader)?,
-                    "Alignment" => alignment = decode_attr(&attr, reader)?,
+                    "Type" => type_attr = decode_attr(&attr)?,
+                    "Alignment" => alignment = decode_attr(&attr)?,
                     "Number" => had_number = true,
                     _ => {}
                 }
@@ -354,7 +350,7 @@ fn handle_start(
             for attr in e.attributes().flatten() {
                 match local_name(attr.key).as_str() {
                     "Style" => {
-                        let val = decode_attr(&attr, reader)?;
+                        let val = decode_attr(&attr)?;
                         for s in val.split('+') {
                             match s.trim() {
                                 "Bold" => run.bold = true,
@@ -365,7 +361,7 @@ fn handle_start(
                         }
                     }
                     "RevisionID" => {
-                        let id = decode_attr(&attr, reader)?;
+                        let id = decode_attr(&attr)?;
                         if id != "0" && !id.is_empty() {
                             state.revision_ids_seen.insert(id);
                         }
@@ -487,17 +483,14 @@ fn handle_end(
 
 fn local_name(name: QName) -> String {
     // FDX never namespaces, but be defensive: strip any prefix.
-    String::from_utf8_lossy(name.local_name().as_ref()).into_owned()
+    name.local_name().as_ref().to_string()
 }
 
-fn decode_attr(
-    attr: &quick_xml::events::attributes::Attribute,
-    reader: &Reader<&[u8]>,
-) -> Result<String, String> {
-    // `decode_and_unescape_value` handles both XML entity decoding and
-    // the source encoding declared in the XML prolog. quick-xml 0.36
-    // returns `Cow<str>` so we just clone into an owned String.
-    attr.decode_and_unescape_value(reader.decoder())
+fn decode_attr(attr: &quick_xml::events::attributes::Attribute) -> Result<String, String> {
+    // `normalized_value` resolves XML entities and turns line breaks and
+    // tabs into spaces, as the XML spec requires for attributes. It returns
+    // a `Cow<str>` (borrowed or owned), which we turn into an owned String.
+    attr.normalized_value(FDX_XML_VERSION)
         .map(|cow| cow.into_owned())
         .map_err(|e| format!("attribute decode error: {e}"))
 }

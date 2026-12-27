@@ -1140,8 +1140,7 @@
 								value={card.description}
 								oninput={(e) =>
 									updateDescription(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
-								onkeydown={handleKeydown}
-							></textarea>
+								onkeydown={handleKeydown}></textarea>
 
 							<!-- Production-prep fields collapsed behind a disclosure
                  (#159). Restyled to match the typeset tear-sheet
@@ -1219,8 +1218,7 @@
 								value={card.shootNotes}
 								oninput={(e) =>
 									updateShootNotes(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
-								onkeydown={handleKeydown}
-							></textarea>
+								onkeydown={handleKeydown}></textarea>
 						</div>
 
 						<footer class="card-footer">

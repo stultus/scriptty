@@ -4,10 +4,13 @@
 	import { InputModeManager } from '$lib/editor/input/InputModeManager';
 	import { focusTrap } from '$lib/actions/focusTrap';
 
-	let { open = $bindable(false), showAnnotations = $bindable(true) } = $props<{
+	let {
+		open = $bindable(false),
+		showAnnotations = $bindable(true)
+	}: {
 		open: boolean;
 		showAnnotations?: boolean;
-	}>();
+	} = $props();
 
 	const inputManager = InputModeManager.getInstance();
 

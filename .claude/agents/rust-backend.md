@@ -61,7 +61,6 @@ Only modify files under `src-tauri/`. Never modify:
 - `src/` — frontend territory
 - `package.json` — frontend config
 - `vite.config.ts` — frontend config
-- `svelte.config.js` — frontend config
 
 ## Coding Standards
 

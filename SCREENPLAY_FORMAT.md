@@ -340,9 +340,7 @@ A short bilingual screenplay demonstrating all element types:
 			},
 			{
 				"type": "dialogue",
-				"content": [
-					{ "type": "text", "text": "\"നിങ്ങൾ ഇത് വായിക്കുമ്പോൾ ഞാൻ ജീവിച്ചിരിക്കില്ല...\"" }
-				]
+				"content": [{ "type": "text", "text": "\"നിങ്ങൾ ഇത് വായിക്കുമ്പോൾ ഞാൻ ജീവിച്ചിരിക്കില്ല...\"" }]
 			},
 			{
 				"type": "action",

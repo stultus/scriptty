@@ -10,12 +10,15 @@
 	} from '$lib/stores/documentStore.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
 
-	let { open = $bindable(false), onEditMetadata = () => {} } = $props<{
+	let {
+		open = $bindable(false),
+		onEditMetadata = () => {}
+	}: {
 		open: boolean;
 		/** Opens the Metadata modal from the title-page section so writers can
 		 *  tweak title / tagline / credits without leaving the export flow. */
 		onEditMetadata?: () => void;
-	}>();
+	} = $props();
 
 	// Export options state
 	let includeTitlePage = $state(true);

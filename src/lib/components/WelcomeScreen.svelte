@@ -3,11 +3,13 @@
 	import NewProjectDialog from './NewProjectDialog.svelte';
 	import PasteScriptDialog from './PasteScriptDialog.svelte';
 
-	let { onOpen } = $props<{
+	let {
+		onOpen
+	}: {
 		/** Parent callback for "Open Existing" so the page can run its
 		 *  confirm-dirty / load sequence alongside the rest of the file flows. */
 		onOpen: () => Promise<void> | void;
-	}>();
+	} = $props();
 
 	// Recent files are stored client-side in localStorage. We keep this
 	// welcome-local instead of in the documentStore so it stays a pure UI

@@ -5,7 +5,7 @@
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
 
-	let { open = $bindable(false) } = $props<{ open: boolean }>();
+	let { open = $bindable(false) }: { open: boolean } = $props();
 
 	interface CharacterStat {
 		name: string;

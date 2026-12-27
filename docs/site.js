@@ -23,10 +23,12 @@ async function detectPlatform() {
 		try {
 			const info = await uaData?.getHighEntropyValues?.(['architecture']);
 			if (info?.architecture === 'x86') return 'macos_intel';
+			if (info?.architecture) return 'macos_arm';
 		} catch {
-			/* Not available: assume a recent Mac */
+			/* Not available */
 		}
-		return 'macos_arm';
+		// Safari and Firefox don't say which chip a Mac has.
+		return 'macos_unknown';
 	}
 	if (ua.includes('windows')) return 'windows';
 	if (ua.includes('linux')) return 'linux_appimage';
@@ -47,7 +49,9 @@ async function showDownloads() {
 	const res = await fetch('downloads.json');
 	if (!res.ok) throw new Error(`downloads.json: ${res.status}`);
 	const { version, release_url, assets } = await res.json();
-	const mine = await detectPlatform();
+	const detected = await detectPlatform();
+	const unsureMac = detected === 'macos_unknown';
+	const mine = unsureMac ? 'macos_arm' : detected;
 
 	document.getElementById('version-label').textContent = `Version ${version}.`;
 	document.querySelector('[data-release-link]').href = release_url;
@@ -66,6 +70,14 @@ async function showDownloads() {
 		menu.append(summary, list);
 		if (mine) {
 			box.replaceChildren(link(mine, PLATFORMS[mine][0], assets[mine] || release_url, 'btn'), menu);
+			if (unsureMac) {
+				const intel = link(
+					'macos_intel',
+					'Download for Intel Macs',
+					assets.macos_intel || release_url
+				);
+				menu.before(intel);
+			}
 		} else {
 			summary.className = 'btn';
 			const note = document.createElement('span');

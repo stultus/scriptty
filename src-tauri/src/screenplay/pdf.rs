@@ -391,6 +391,37 @@ fn escape_typst(text: &str) -> String {
         .replace('~', "\\~") // `~` is a non-breaking space in Typst
 }
 
+/// Escapes characters that Typst only treats as markup at the start of a line:
+/// `- ` and `+ ` (lists), `= ` (headings) and `1983. ` (numbered lists).
+///
+/// Script text goes inside `#par[...]`, where Typst ignores lists and headings
+/// with just a warning — so an action like "- Ravi enters" would silently
+/// vanish from the PDF. Takes text already passed through `escape_typst`.
+///
+/// Kept separate from `escape_typst` because synopses and scene-card notes
+/// may rely on `- ` lines rendering as bullets.
+fn escape_line_starts(escaped: &str) -> String {
+    escaped
+        .split('\n')
+        .map(|line| {
+            let body = line.trim_start();
+            // Byte length of the leading whitespace, so we can keep it as typed.
+            let indent = &line[..line.len() - body.len()];
+            if body.starts_with(['-', '+', '=']) {
+                return format!("{indent}\\{body}");
+            }
+            // For "1983. Kochi", escape the full stop after the digits.
+            let after_digits = body.trim_start_matches(|c: char| c.is_ascii_digit());
+            let digits = &body[..body.len() - after_digits.len()];
+            if !digits.is_empty() && after_digits.starts_with('.') {
+                return format!("{indent}{digits}\\{after_digits}");
+            }
+            line.to_string()
+        })
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
 /// Normalizes whitespace in text:
 /// - U+00A0 NO-BREAK SPACE → regular space (would prevent line breaking)
 /// - U+2007 FIGURE SPACE → regular space
@@ -520,7 +551,7 @@ fn extract_inline_typst(node: &Value) -> String {
             Some(t) => t,
             None => continue,
         };
-        let escaped = escape_typst(text);
+        let escaped = escape_line_starts(&escape_typst(text));
 
         // Check which marks are applied to this text node.
         // `marks` is an optional array on the text node; each mark has a "type" field.
@@ -2787,6 +2818,54 @@ mod tests {
                 assert_compiles(json!([{ "type": element_type, "content": [
                     marked("Ravi"), plain(".enters")
                 ] }]));
+            }
+        }
+    }
+
+    /// Typst drops block content (lists, headings) found inside `#par[...]`
+    /// with only a warning, so the export "succeeds" with text missing.
+    #[test]
+    fn test_line_start_markers_do_not_drop_action_text() {
+        let font = crate::fonts::bundled_fonts()
+            .into_iter()
+            .find(|f| f.name == "Manjari")
+            .expect("Manjari is bundled");
+        for text in [
+            "- Ravi enters",
+            "+ x",
+            "= x",
+            "== x",
+            "1983. Kochi.",
+            "  - indented",
+            "one\n- two",
+        ] {
+            for marks in [json!([]), json!([{ "type": "bold" }])] {
+                let action = json!({ "type": "action", "content": [
+                    { "type": "text", "text": text, "marks": marks }
+                ] });
+                let doc = json!({ "type": "doc", "content": [
+                    { "type": "scene_heading", "content": [{ "type": "text", "text": "INT. HOUSE" }] },
+                    action.clone(), // rendered with the heading
+                    action,         // rendered standalone
+                ] });
+                let markup = generate_typst_markup(
+                    &doc,
+                    "Manjari",
+                    &empty_meta(),
+                    false,
+                    1,
+                    false,
+                    &[],
+                    false,
+                );
+                let world = ScreenplayWorld::new(markup, &[font.regular, font.bold]).unwrap();
+                let compiled = typst::compile::<PagedDocument>(&world);
+                assert!(compiled.output.is_ok(), "{text:?} failed to compile");
+                assert!(
+                    compiled.warnings.is_empty(),
+                    "{text:?} (marks {marks}): {:?}",
+                    compiled.warnings
+                );
             }
         }
     }

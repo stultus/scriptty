@@ -36,7 +36,7 @@ struct ScreenplayElement {
     element_type: String,
     /// The plain text content of the element (no formatting — used for .to_uppercase() etc.)
     text: String,
-    /// Typst markup with inline formatting (bold spans wrapped in #strong[...], text escaped).
+    /// Typst markup with inline formatting (bold spans wrapped in #strong[...];, text escaped).
     /// Used in place of escape_typst(&text) when rendering elements that can have bold text.
     typst_inline: String,
 }
@@ -386,6 +386,9 @@ fn escape_typst(text: &str) -> String {
         .replace('$', "\\$")
         .replace('[', "\\[")
         .replace(']', "\\]")
+        .replace('/', "\\/") // `//` and `/*` start comments, which swallow the closing `]`
+        .replace('`', "\\`") // Backticks start raw text
+        .replace('~', "\\~") // `~` is a non-breaking space in Typst
 }
 
 /// Normalizes whitespace in text:
@@ -504,7 +507,7 @@ fn normalize_quotes(text: &str) -> String {
 /// ```
 ///
 /// This function walks the content array, escapes each text fragment for Typst,
-/// and wraps bold fragments in `#strong[...]`.
+/// and wraps bold fragments in `#strong[...];`.
 fn extract_inline_typst(node: &Value) -> String {
     let children = match node.get("content").and_then(|c| c.as_array()) {
         Some(arr) => arr,
@@ -541,15 +544,20 @@ fn extract_inline_typst(node: &Value) -> String {
         // Build nested Typst markup for the text fragment.
         // Typst uses #strong[...] for bold, #emph[...] for italic,
         // and #underline[...] for underline. They can be nested.
+        //
+        // The trailing `;` ends the Typst expression (it is not printed).
+        // Without it, user text that follows directly is parsed as part of
+        // the call: `#strong[Ravi](35 years)` reads "(35 years)" as function
+        // arguments, and `.name` as a field access — both fail to compile.
         let mut formatted = escaped;
         if is_underline {
-            formatted = format!("#underline[{}]", formatted);
+            formatted = format!("#underline[{}];", formatted);
         }
         if is_italic {
-            formatted = format!("#emph[{}]", formatted);
+            formatted = format!("#emph[{}];", formatted);
         }
         if is_bold {
-            formatted = format!("#strong[{}]", formatted);
+            formatted = format!("#strong[{}];", formatted);
         }
 
         result.push_str(&formatted);
@@ -938,8 +946,10 @@ pub fn generate_typst_markup(
                 }
                 // Wrap scene heading + first action in an unbreakable block so the
                 // heading never appears orphaned at the bottom of a page.
+                // The `;` after `#h(0.6em)` ends the expression, so a heading that
+                // starts with `(` or `.` isn't parsed as a continuation of it.
                 block.push_str(&format!(
-                    "#block(breakable: false, width: 100%)[\n  #v(1.8em)\n  #text(weight: \"bold\", size: 12pt)[{}.#h(0.6em){}]\n",
+                    "#block(breakable: false, width: 100%)[\n  #v(1.8em)\n  #text(weight: \"bold\", size: 12pt)[{}.#h(0.6em);{}]\n",
                     scene_number,
                     escaped_heading.to_uppercase()
                 ));
@@ -2723,6 +2733,89 @@ mod tests {
             "\\[\\#set page(margin: 0pt)\\]"
         );
         assert_eq!(escape_typst("see fig. [3]"), "see fig. \\[3\\]");
+        // Comment, raw-text and non-breaking-space syntax
+        assert_eq!(escape_typst("a // b"), "a \\/\\/ b");
+        assert_eq!(escape_typst("a `b` ~c"), "a \\`b\\` \\~c");
+    }
+
+    /// Compiles `nodes` to a PDF in both layouts, panicking with the Typst
+    /// error if either fails. String checks on the markup can't catch text
+    /// that Typst misreads as code, so these tests run the real compiler.
+    fn assert_compiles(nodes: Value) {
+        let font = crate::fonts::bundled_fonts()
+            .into_iter()
+            .find(|f| f.name == "Manjari")
+            .expect("Manjari is bundled");
+        let font_data = FontData {
+            regular: font.regular,
+            bold: font.bold,
+        };
+        let doc = json!({ "type": "doc", "content": nodes });
+        let meta = empty_meta();
+        for (layout, result) in [
+            (
+                "hollywood",
+                generate_pdf(&doc, "Manjari", &font_data, &meta),
+            ),
+            (
+                "indian",
+                generate_pdf_indian(&doc, "Manjari", &font_data, &meta),
+            ),
+        ] {
+            if let Err(e) = result {
+                panic!("{layout} export failed for {doc}: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_text_after_formatted_span_compiles() {
+        for mark in ["bold", "italic", "underline"] {
+            let marked =
+                |s: &str| json!({ "type": "text", "text": s, "marks": [{ "type": mark }] });
+            let plain = |s: &str| json!({ "type": "text", "text": s });
+            for element_type in ["action", "dialogue"] {
+                // Reported as "expected comma"
+                assert_compiles(json!([{ "type": element_type, "content": [
+                    marked("രമേഷ്"), plain("(35 വയസ്സ്) വന്നു")
+                ] }]));
+                // Reported as "the character `#` is not valid in code"
+                assert_compiles(json!([{ "type": element_type, "content": [
+                    marked("രമേഷ്"), plain("("), marked("35"), plain(")")
+                ] }]));
+                // Field access
+                assert_compiles(json!([{ "type": element_type, "content": [
+                    marked("Ravi"), plain(".enters")
+                ] }]));
+            }
+        }
+    }
+
+    #[test]
+    fn test_typst_syntax_in_plain_text_compiles() {
+        for element_type in [
+            "scene_heading",
+            "action",
+            "character",
+            "parenthetical",
+            "dialogue",
+            "transition",
+        ] {
+            for text in [
+                "(FLASHBACK) INT. HOUSE",
+                "(unclosed",
+                ".foo",
+                "a // b",
+                "a /* b",
+                "a `b",
+                "https://example.com/a",
+            ] {
+                assert_compiles(json!([
+                    { "type": element_type, "content": [{ "type": "text", "text": text }] },
+                    { "type": "action", "content": [{ "type": "text", "text": "After." }] }
+                ]));
+            }
+        }
     }
 
     #[test]
@@ -2807,7 +2900,7 @@ mod tests {
         // Scene number is rendered as `{n}.#h(0.6em){HEADING}` so the gap
         // between the digit and the slug is a typed Typst horizontal-space
         // directive, not a literal space.
-        assert!(markup.contains("1.#h(0.6em)INT. OFFICE - DAY"));
+        assert!(markup.contains("1.#h(0.6em);INT. OFFICE - DAY"));
         // Should be bold
         assert!(markup.contains("weight: \"bold\""));
         // Wrapped in an unbreakable block for page-break control. The block
@@ -3131,7 +3224,7 @@ mod tests {
         // The scene heading and first action should be inside a single
         // unbreakable block. (Block takes additional args, so match prefix.)
         assert!(markup.contains("block(breakable: false,"));
-        assert!(markup.contains("1.#h(0.6em)INT. OFFICE - DAY"));
+        assert!(markup.contains("1.#h(0.6em);INT. OFFICE - DAY"));
         assert!(markup.contains("John walks in."));
     }
 

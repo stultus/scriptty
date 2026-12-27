@@ -1,0 +1,182 @@
+/* Scriptty design tokens.
+   The colours come from the app icon: a white line on night blue. "Day" is the
+   light theme and "Night" the dark one. Yellow is the bulb in the tea shop
+   drawing. Components use these names and never write colours of their own.
+   The full guide is in .claude/skills/ui-design/SKILL.md. */
+
+/* ─── Night (default) ─── */
+:root,
+[data-theme='dark'] {
+	color-scheme: dark;
+
+	/* Surfaces, from the back of the window to the front */
+	--surface-base: #0b1436;
+	--surface-elevated: #101b47;
+	--surface-float: #17245a;
+	--surface-hover: #203070;
+	--surface-active: #2b3d86;
+
+	/* The script page is paper in both themes, a little dimmer at night */
+	--page-bg: #eaeffa;
+	--page-shadow: rgba(2, 6, 24, 0.5);
+	--page-shadow-close: rgba(2, 6, 24, 0.3);
+	--page-edge-highlight: rgba(255, 255, 255, 0.5);
+
+	--text-primary: #edf1ff;
+	--text-secondary: #b7c2e8;
+	--text-muted: #929fcf;
+	--text-caption: #b7c2e8;
+
+	/* Selection, links and focus */
+	--accent: #9fbaff;
+	--accent-hover: #bdd0ff;
+	--accent-muted: rgba(159, 186, 255, 0.15);
+	--text-on-accent: #0b1436;
+
+	/* The one main action on a surface */
+	--primary: #ffc940;
+	--primary-hover: #ffd873;
+	--text-on-primary: #071750;
+
+	/* Attention (warm) and warnings or removal (deep) */
+	--accent-warm: #ffc940;
+	--accent-warm-muted: rgba(255, 201, 64, 0.14);
+	--accent-deep: #ff9d93;
+	--accent-deep-muted: rgba(255, 157, 147, 0.15);
+
+	/* Time of day, wherever a scene is listed */
+	--scene-day: #ffc940;
+	--scene-night: #9fbaff;
+
+	--dirty: #ffc940;
+	--error: #ff9d93;
+	--error-muted: rgba(255, 157, 147, 0.15);
+	--success: #7bdcab;
+
+	--border-subtle: rgba(183, 200, 255, 0.14);
+	--border-medium: rgba(183, 200, 255, 0.28);
+	--border-strong: rgba(183, 200, 255, 0.5);
+
+	--shadow-soft: rgba(2, 6, 24, 0.25);
+	--shadow-medium: rgba(2, 6, 24, 0.35);
+	--shadow-heavy: rgba(2, 6, 24, 0.5);
+	--backdrop: rgba(4, 9, 32, 0.66);
+
+	/* Drawings */
+	--sky: #0b1d5b;
+	--line: #ffffff;
+}
+
+/* ─── Day ─── */
+[data-theme='light'] {
+	color-scheme: light;
+
+	--surface-base: #e8eefb;
+	--surface-elevated: #f5f8fe;
+	--surface-float: #ffffff;
+	--surface-hover: #dbe5f9;
+	--surface-active: #c9d7f5;
+
+	--page-bg: #ffffff;
+	--page-shadow: rgba(17, 37, 107, 0.13);
+	--page-shadow-close: rgba(17, 37, 107, 0.1);
+	--page-edge-highlight: rgba(255, 255, 255, 0.9);
+
+	--text-primary: #0f1b47;
+	--text-secondary: #3f4c7d;
+	--text-muted: #566290;
+	--text-caption: #566290;
+
+	--accent: #1d3fae;
+	--accent-hover: #11256b;
+	--accent-muted: rgba(29, 63, 174, 0.1);
+	--text-on-accent: #ffffff;
+
+	--primary: #11256b;
+	--primary-hover: #1d3fae;
+	--text-on-primary: #ffffff;
+
+	--accent-warm: #855300;
+	--accent-warm-muted: rgba(255, 201, 64, 0.3);
+	--accent-deep: #ab2f27;
+	--accent-deep-muted: rgba(171, 47, 39, 0.1);
+
+	--scene-day: #855300;
+	--scene-night: #3a4ba3;
+
+	--dirty: #b87a00;
+	--error: #ab2f27;
+	--error-muted: rgba(171, 47, 39, 0.1);
+	--success: #1c6b44;
+
+	--border-subtle: rgba(17, 37, 107, 0.13);
+	--border-medium: rgba(17, 37, 107, 0.26);
+	--border-strong: rgba(17, 37, 107, 0.5);
+
+	--shadow-soft: rgba(17, 37, 107, 0.08);
+	--shadow-medium: rgba(17, 37, 107, 0.14);
+	--shadow-heavy: rgba(17, 37, 107, 0.2);
+	--backdrop: rgba(11, 29, 91, 0.42);
+
+	--sky: #dfe9ff;
+	--line: #0b1d5b;
+}
+
+/* ─── Shared by both themes ─── */
+:root {
+	/* On the script page, which is light in both themes */
+	--text-on-page: #111731;
+	--page-day: #855300;
+	--page-night: #3a4ba3;
+	--page-transition: #ab2f27;
+	--find-match: rgba(255, 201, 64, 0.45);
+	--find-match-current: rgba(29, 63, 174, 0.28);
+
+	/* The bulb and the sun */
+	--bulb: #ffc940;
+
+	/* ─── Type ───
+	   --display-font: titles and the wordmark, never below 16px
+	   --ui-font: everything else in the interface
+	   --editor-font-en: the script itself. Courier Prime is the screenplay
+	     standard. It must stay a single family: a system monospace after it
+	     would catch Malayalam letters before --editor-font-ml, which each
+	     component sets to the font the writer chose. */
+	--display-font: 'Nupuram', 'Manjari', sans-serif;
+	--ui-font: 'UI Malayalam', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--editor-font-en: 'Courier Prime';
+
+	/* Small labels above a field or a group */
+	--label-font-size: 11px;
+	--label-font-weight: 600;
+	--label-color: var(--text-muted);
+
+	/* ─── Shape ───
+	   Controls, cards and dialogs each have one radius. */
+	--radius-sm: 6px;
+	--radius: 8px;
+	--radius-lg: 12px;
+
+	/* ─── Dialogs ───
+	   Centred dialogs share these. The popover layer sits below dialogs, so a
+	   dialog opened from a popover covers it. */
+	--modal-radius: 16px;
+	--modal-padding: 24px;
+	--modal-w-sm: 420px;
+	--modal-w-base: 480px;
+	--modal-w-lg: 960px;
+	--modal-shadow: 0 16px 48px var(--shadow-heavy);
+	--modal-anim-duration: 150ms;
+	--modal-title-size: 24px;
+	--backdrop-blur: blur(3px);
+	--popover-z: 900;
+	--modal-z: 1000;
+	--modal-z-stacked: 1100;
+
+	/* ─── Motion ───
+	   fast: colour changes; base: state changes; slow: things that slide in */
+	--motion-fast: 100ms;
+	--motion-base: 160ms;
+	--motion-slow: 220ms;
+	--motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+}

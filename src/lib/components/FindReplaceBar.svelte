@@ -241,10 +241,7 @@
 		flex-direction: column;
 		gap: 6px;
 		box-shadow: 0 4px 16px var(--shadow-medium);
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		font-size: 12px;
 	}
 
@@ -260,14 +257,11 @@
 		height: 26px;
 		padding: 0 8px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-base);
 		color: var(--text-primary);
 		font-size: 12px;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		outline: none;
 		transition: border-color 120ms ease;
 	}
@@ -294,7 +288,6 @@
      result, just as a hint. */
 	.match-info.hint {
 		color: var(--text-muted);
-		font-style: italic;
 	}
 
 	.match-info.empty {
@@ -309,14 +302,11 @@
 		min-width: 26px;
 		padding: 0 6px;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 12px;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
 			background 100ms,

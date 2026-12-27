@@ -91,11 +91,7 @@
 
 {#if summary}
 	<div class="import-toast" role="status" aria-live="polite">
-		<div class="mh-eyebrow is-centered" aria-hidden="true">
-			<span class="mh-rule"></span>
-			<span>{eyebrowLabel}</span>
-			<span class="mh-rule"></span>
-		</div>
+		<p class="import-kind">{eyebrowLabel}</p>
 
 		<h2 class="import-title">
 			{filename}
@@ -104,7 +100,7 @@
 		{#if counts.length > 0}
 			<p class="import-deck">{counts.join(' · ')}</p>
 		{:else}
-			<p class="import-deck"><em>Clean import.</em></p>
+			<p class="import-deck">Everything came across.</p>
 		{/if}
 
 		{#if summary.warnings.length > 0}
@@ -131,15 +127,12 @@
 		padding: 18px 22px 16px;
 		background: var(--surface-float);
 		border: 1px solid var(--border-medium);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		box-shadow:
 			0 14px 36px var(--shadow-heavy),
 			0 2px 6px var(--shadow-soft);
 		animation: import-slide-in var(--motion-slow) cubic-bezier(0.2, 0.7, 0.3, 1);
 		text-align: left;
-		background-image: var(--page-grain);
-		background-repeat: repeat;
-		background-size: 240px 240px;
 	}
 
 	@keyframes import-slide-in {
@@ -153,11 +146,10 @@
 		}
 	}
 
-	.import-toast :global(.mh-eyebrow) {
-		margin-bottom: 10px;
-		/* Eyebrow is centred for the upstream component but reads better
-       left-aligned here since the title and counts below are flush left. */
-		justify-content: flex-start;
+	.import-kind {
+		margin-bottom: 4px;
+		font-size: 12px;
+		color: var(--text-muted);
 	}
 
 	.import-title {
@@ -165,7 +157,6 @@
 		font-family: var(--display-font);
 		font-size: 18px;
 		font-weight: 600;
-		letter-spacing: -0.01em;
 		line-height: 1.2;
 		color: var(--text-primary);
 		/* Long filenames get truncated rather than wrapping into something
@@ -177,27 +168,21 @@
 
 	.import-deck {
 		margin: 8px 0 0;
-		font-family: var(--display-font);
+		font-family: var(--ui-font);
 		font-size: 13px;
 		line-height: 1.45;
 		color: var(--text-muted);
-	}
-
-	.import-deck em {
-		font-style: italic;
-		color: var(--accent);
 	}
 
 	.import-warnings {
 		margin: 12px 0 0;
 		padding: 10px 12px;
 		list-style: none;
-		background: var(--surface-soft);
-		border-left: 2px solid var(--marker-color);
+		background: var(--accent-warm-muted);
 		font-size: 12px;
 		line-height: 1.4;
 		color: var(--text-secondary);
-		border-radius: 0 4px 4px 0;
+		border-radius: var(--radius-sm);
 	}
 
 	.import-warnings li + li {
@@ -212,21 +197,21 @@
 
 	.import-actions .primary {
 		padding: 7px 14px;
-		border-radius: 6px;
-		font-size: 12.5px;
+		border-radius: var(--radius-sm);
+		font-size: 13px;
 		font-weight: 500;
 		border: 1px solid transparent;
 		cursor: pointer;
 		font-family: var(--ui-font);
-		background: var(--accent);
-		color: var(--text-on-accent);
+		background: var(--primary);
+		color: var(--text-on-primary);
 		transition:
 			background-color var(--motion-fast, 120ms) ease,
 			color var(--motion-fast, 120ms) ease;
 	}
 
 	.import-actions .primary:hover {
-		background: var(--accent-hover);
+		background: var(--primary-hover);
 	}
 
 	.import-actions .primary:focus-visible {

@@ -18,8 +18,8 @@ class EditorStore {
 	// Reactive mark state — updated by the Editor component on every selection change
 	markState = $state<MarkState>({ bold: false, italic: false, underline: false });
 
-	// Current element type at cursor (e.g. 'SCENE HEADING', 'ACTION')
-	currentElement = $state<string>('SCENE HEADING');
+	// Current element type at cursor (e.g. 'Scene heading', 'ACTION')
+	currentElement = $state<string>('Scene heading');
 
 	// 0-based index of the scene containing the cursor, or -1 if the cursor
 	// sits before the first scene_heading. The outline peek strip reads this

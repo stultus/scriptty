@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { documentStore } from '$lib/stores/documentStore.svelte';
+	import { themeStore } from '$lib/stores/themeStore.svelte';
+	import Logo from './illustrations/Logo.svelte';
+	import TeaShopScene from './illustrations/TeaShopScene.svelte';
 	import NewProjectDialog from './NewProjectDialog.svelte';
 	import PasteScriptDialog from './PasteScriptDialog.svelte';
 
@@ -73,88 +76,63 @@
 </script>
 
 <div class="welcome">
-	<div class="welcome-card">
-		<!-- Editorial masthead — eyebrow with flanking hairlines, big
-         tracked title, italic Manjari subtitle, asterism divider.
-         Same vocabulary as SceneCardsView's hero and the title-page
-         preview, so the writer's first impression and their work
-         surface speak the same design system. -->
+	<div class="scene" aria-hidden="true">
+		<TeaShopScene night={themeStore.current === 'dark'} />
+	</div>
 
-		<img class="logo" src="/app-icon.png" alt="" aria-hidden="true" />
+	<div class="content" class:with-recent={recent.length > 0}>
+		<div class="start">
+			<h1 class="wordmark"><Logo size={58} stroke={40} />Scriptty</h1>
+			<p class="subtitle">Write your film in Malayalam, English, or both.</p>
 
-		<div class="mh-eyebrow is-centered" aria-hidden="true">
-			<span class="mh-rule"></span>
-			<span>A Screenplay Editor</span>
-			<span class="mh-rule"></span>
-		</div>
+			<div class="choice-row">
+				<!-- svelte-ignore a11y_autofocus -->
+				<button class="choice primary" onclick={handleNewFilm} autofocus>
+					<span class="choice-title">New Film</span>
+					<span class="choice-desc">A single screenplay</span>
+				</button>
+				<button class="choice" onclick={handleNewSeries}>
+					<span class="choice-title">New Series</span>
+					<span class="choice-desc">Many episodes in one file</span>
+				</button>
+			</div>
 
-		<h1 class="title">Scriptty<span class="dot">.</span></h1>
-		<p class="subtitle">For Malayalam &amp; <em>English</em> screenwriters</p>
-
-		<div class="masthead-divider" aria-hidden="true"></div>
-
-		<div class="choice-row">
-			<!-- svelte-ignore a11y_autofocus -->
-			<button class="choice primary" onclick={handleNewFilm} autofocus>
-				<span class="choice-eyebrow">Begin</span>
-				<span class="choice-title">New Film</span>
-				<span class="choice-desc">A single screenplay</span>
-			</button>
-			<button class="choice" onclick={handleNewSeries}>
-				<span class="choice-eyebrow">Begin</span>
-				<span class="choice-title">New Series</span>
-				<span class="choice-desc">Multiple episodes in one project</span>
-			</button>
-		</div>
-
-		<div class="secondary-row">
-			<button class="pill-cta" onclick={onOpen}>
-				<svg
-					class="pill-icon"
-					width="11"
-					height="11"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<path
-						d="M3 7 V19 A2 2 0 0 0 5 21 H19 A2 2 0 0 0 21 19 V9 A2 2 0 0 0 19 7 H12 L10 5 H5 A2 2 0 0 0 3 7 Z"
-					/>
-				</svg>
-				<span>Open Existing</span>
-			</button>
-			<button class="pill-cta" onclick={handlePasteScript}>
-				<svg
-					class="pill-icon"
-					width="11"
-					height="11"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<rect x="6" y="4" width="12" height="16" rx="1" />
-					<path d="M9 4 V3 A1 1 0 0 1 10 2 H14 A1 1 0 0 1 15 3 V4" />
-					<path d="M9 11 H15 M9 15 H13" />
-				</svg>
-				<span>Paste Script</span>
-			</button>
+			<div class="secondary-row">
+				<button class="text-button" onclick={onOpen}>
+					<svg
+						class="drawing"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						stroke-width="1.8"
+						aria-hidden="true"
+					>
+						<path
+							d="M3 7V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V9A2 2 0 0 0 19 7H12L10 5H5A2 2 0 0 0 3 7Z"
+						/>
+					</svg>
+					Open Existing
+				</button>
+				<button class="text-button" onclick={handlePasteScript}>
+					<svg
+						class="drawing"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						stroke-width="1.8"
+						aria-hidden="true"
+					>
+						<rect x="6" y="4" width="12" height="16" rx="1.5" />
+						<path d="M9 4V3A1 1 0 0 1 10 2H14A1 1 0 0 1 15 3V4M9 11H15M9 15H13" />
+					</svg>
+					Paste Script
+				</button>
+			</div>
 		</div>
 
 		{#if recent.length > 0}
 			<div class="recent">
-				<div class="mh-eyebrow is-centered recent-eyebrow" aria-hidden="true">
-					<span class="mh-rule"></span>
-					<span>Recent</span>
-					<span class="mh-rule"></span>
-				</div>
+				<h2>Recent</h2>
 				<ul>
 					{#each recent as item (item.path)}
 						<li>
@@ -182,367 +160,175 @@
 	.welcome {
 		position: fixed;
 		inset: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: var(--surface-base);
-		background-image: var(--page-grain);
-		background-size: 240px 240px;
 		z-index: 100;
+		display: flex;
+		padding: 32px 40px min(36vh, 380px);
+		overflow: hidden auto;
+		background: var(--sky);
+		color: var(--line);
 		font-family: var(--ui-font);
 	}
 
-	.welcome-card {
-		position: relative;
-		width: 580px;
-		max-width: 92vw;
-		padding: 44px 56px 36px;
-		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: 12px;
-		box-shadow:
-			0 16px 48px var(--shadow-heavy),
-			0 2px 8px var(--shadow-soft);
-		display: flex;
-		flex-direction: column;
-		/* Classical magazine treatment: display masthead and feature
-       spread sit on the page-centerline (frontispiece feel); reading
-       content (the recent index) breaks left below the divider. */
-		align-items: center;
-		text-align: center;
+	/* The drawing stands on the bottom edge and never takes clicks */
+	.scene {
+		position: fixed;
+		inset: auto 0 0;
+		height: min(48vh, 520px);
+		pointer-events: none;
 	}
 
-	.logo {
-		width: 44px;
-		height: 44px;
-		border-radius: 10px;
-		margin-bottom: 22px;
-		opacity: 0.92;
-	}
-
-	/* ─── Editorial masthead ────────────────────────────────────────────
-     The mh-eyebrow utility (defined in +layout.svelte) handles the
-     tracked-caps row and flanking rules. Just space it from the
-     wordmark below. */
-	.welcome-card :global(.mh-eyebrow) {
-		margin-bottom: 14px;
-	}
-
-	/* The wordmark — Fraunces SemiBold "Scriptty." with a terracotta
-     period. Same family + same composition as the title-bar mark
-     and the marketing-site hero, scaled up for the welcome-cover
-     surface. */
-	.title {
-		margin: 0;
-		font-family: var(--display-font);
-		font-size: 56px;
-		font-weight: 600;
-		color: var(--text-primary);
-		letter-spacing: -0.02em;
-		line-height: 0.95;
-	}
-
-	.title .dot {
-		color: var(--marker-color);
-	}
-
-	/* Italic deck under the wordmark — display-font in italic, with
-     one emphasised word picking up the accent. Reads as a magazine
-     deck rather than a UI subtitle. */
-	.subtitle {
-		margin: 14px 0 0;
-		font-family: var(--display-font);
-		font-size: 16px;
-		font-style: italic;
-		font-weight: 400;
-		color: var(--text-secondary);
-		line-height: 1.35;
-		letter-spacing: 0.005em;
-	}
-
-	.subtitle em {
-		font-style: italic;
-		color: var(--accent);
-		font-weight: 500;
-	}
-
-	/* Horizontal section break — classical magazine divider:
-     a hairline rule running edge-to-edge, broken in the middle by
-     a centered middle-dot. Same vocabulary the SceneCardsView hero
-     uses below its masthead. */
-	.masthead-divider {
+	.content {
 		position: relative;
 		width: 100%;
-		height: 1px;
-		margin: 26px 0 28px;
-		background: linear-gradient(
-			to right,
-			transparent 0,
-			var(--border-medium) 8%,
-			var(--border-medium) 46%,
-			transparent 47.5%,
-			transparent 52.5%,
-			var(--border-medium) 54%,
-			var(--border-medium) 92%,
-			transparent 100%
-		);
+		max-width: 440px;
+		margin: auto;
 	}
-
-	.masthead-divider::before {
-		content: '·';
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		transform: translate(-50%, -50%);
-		width: 14px;
-		height: 14px;
-		display: flex;
+	.content.with-recent {
+		display: grid;
+		grid-template-columns: minmax(0, 440px) minmax(0, 360px);
+		gap: 72px;
 		align-items: center;
 		justify-content: center;
-		color: var(--text-muted);
-		font-size: 14px;
-		line-height: 1;
-		background: var(--surface-float);
+		max-width: 880px;
 	}
 
-	/* ─── Choice cards ─────────────────────────────────────────────────── */
-	/* Two-card feature spread, centered as a balanced pair on the
-     page-centerline. Text inside each card stays left-aligned for
-     readability — a classical magazine layout combination
-     (centered display + flush-left body). */
+	.wordmark {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		font-family: var(--display-font);
+		font-size: 52px;
+		font-weight: 700;
+		line-height: 1.1;
+	}
+
+	.subtitle {
+		margin: 10px 0 28px;
+		font-size: 17px;
+		line-height: 1.5;
+		color: var(--text-secondary);
+	}
+
 	.choice-row {
 		display: flex;
 		gap: 12px;
-		width: 100%;
-		margin-bottom: 16px;
-		text-align: left;
 	}
-
-	/* Each choice is a typeset card: tracked-caps eyebrow, bold title,
-     italic descriptor. Reads like a section header from a book. */
 	.choice {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
-		gap: 6px;
+		gap: 4px;
 		padding: 16px 18px;
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: 8px;
-		cursor: pointer;
-		color: var(--text-primary);
+		border: 2px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--sky);
+		color: var(--line);
 		font-family: inherit;
 		text-align: left;
-		transition:
-			border-color 160ms ease,
-			background 160ms ease,
-			box-shadow 200ms ease;
-	}
-
-	.choice:hover {
-		border-color: var(--border-medium);
-		background: var(--surface-hover);
-		box-shadow: 0 4px 14px var(--shadow-soft);
-	}
-
-	.choice.primary {
-		background: var(--accent-muted);
-		border-color: transparent;
-	}
-
-	.choice.primary:hover {
-		background: var(--accent-muted);
-		filter: brightness(1.05);
-		box-shadow: 0 4px 18px var(--shadow-soft);
-	}
-
-	.choice-eyebrow {
-		font-family: var(--ui-font);
-		font-size: 8.5px;
-		font-weight: 700;
-		letter-spacing: 0.22em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-	}
-
-	.choice.primary .choice-eyebrow {
-		color: var(--accent);
-		opacity: 0.7;
-	}
-
-	.choice-title {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 14px;
-		font-weight: 700;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--text-primary);
-	}
-
-	.choice.primary .choice-title {
-		color: var(--accent);
-	}
-
-	.choice-desc {
-		font-family: var(--ui-font);
-		font-size: 11.5px;
-		font-style: italic;
-		color: var(--text-secondary);
-		line-height: 1.4;
-	}
-
-	/* ─── Secondary CTAs — outlined typeset pills ─────────────────────── */
-	/* Same pill vocabulary as the SceneCardsView hero toolbar so the
-     two surfaces speak the same affordance. Hairline border at rest,
-     accent border + accent-muted fill on hover, leading SVG glyph
-     for visual weight. */
-	.secondary-row {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		margin-top: 4px;
-	}
-
-	.pill-cta {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		height: 32px;
-		padding: 0 14px 0 12px;
-		background: transparent;
-		border: 1px solid var(--border-medium);
-		border-radius: 16px;
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 10.5px;
-		font-weight: 700;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
 		cursor: pointer;
-		transition:
-			color 120ms ease,
-			border-color 120ms ease,
-			background 120ms ease,
-			transform 120ms ease;
+		transition: background var(--motion-base) ease;
+	}
+	.choice:hover {
+		background: var(--accent-muted);
+	}
+	.choice.primary {
+		border-color: var(--primary);
+		background: var(--primary);
+		color: var(--text-on-primary);
+	}
+	.choice.primary:hover {
+		border-color: var(--primary-hover);
+		background: var(--primary-hover);
+	}
+	.choice-title {
+		font-family: var(--display-font);
+		font-size: 19px;
+		font-weight: 700;
+	}
+	.choice-desc {
+		font-size: 13px;
 	}
 
-	.pill-cta:hover {
-		color: var(--accent);
-		border-color: var(--accent);
+	.secondary-row {
+		display: flex;
+		gap: 8px;
+		margin: 14px 0 0 -10px;
+	}
+	.text-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding: 0 12px 0 10px;
+		border: none;
+		border-radius: var(--radius);
+		background: transparent;
+		color: var(--line);
+		font-family: inherit;
+		font-size: 14px;
+		font-weight: 500;
+		cursor: pointer;
+		transition: background var(--motion-base) ease;
+	}
+	.text-button:hover {
 		background: var(--accent-muted);
 	}
 
-	.pill-cta:active {
-		transform: translateY(0.5px);
+	.recent h2 {
+		margin: 0 0 6px 12px;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--text-secondary);
 	}
-
-	.pill-icon {
-		flex-shrink: 0;
-		color: currentColor;
-		opacity: 0.75;
-		transition: opacity 120ms ease;
-	}
-
-	.pill-cta:hover .pill-icon {
-		opacity: 1;
-	}
-
-	/* ─── Recent index ─────────────────────────────────────────────────── */
-	/* Reading content. Eyebrow stays centered above the list with
-     flanking rules (matches the masthead vocabulary), but the list
-     itself reads left-aligned like a typeset table-of-contents. */
-	.recent {
-		width: 100%;
-		margin-top: 28px;
-		padding-top: 22px;
-		border-top: 1px solid var(--border-subtle);
-		text-align: left;
-	}
-
-	.recent-eyebrow {
-		display: flex;
-		justify-content: center;
-		margin-bottom: 14px;
-	}
-
 	.recent ul {
 		list-style: none;
-		margin: 0;
-		padding: 0;
+	}
+	.recent-item {
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
-	}
-
-	/* Each recent file gets a Courier numeric prefix (counter) so the
-     list reads like a typeset index rather than a row of buttons. */
-	.recent ul {
-		counter-reset: recent-counter;
-	}
-
-	.recent ul li + li {
-		border-top: 1px dashed var(--border-subtle);
-	}
-
-	.recent-item {
+		gap: 2px;
 		width: 100%;
-		display: grid;
-		grid-template-columns: 48px 1fr;
-		align-items: baseline;
-		gap: 12px;
-		padding: 10px 8px;
-		background: transparent;
+		padding: 8px 12px;
 		border: none;
-		border-radius: 5px;
-		cursor: pointer;
-		color: var(--text-primary);
+		border-radius: var(--radius);
+		background: transparent;
+		color: var(--line);
 		font-family: inherit;
 		text-align: left;
-		transition: background 120ms ease;
+		cursor: pointer;
+		transition: background var(--motion-base) ease;
 	}
-
-	.recent-item::before {
-		counter-increment: recent-counter;
-		content: '№ ' counter(recent-counter, decimal-leading-zero);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
-		font-weight: 700;
-		color: var(--marker-color);
-		letter-spacing: 0.08em;
-		text-align: right;
-		transition: opacity 120ms ease;
-		opacity: 0.65;
-	}
-
 	.recent-item:hover {
-		background: var(--surface-hover);
+		background: var(--accent-muted);
 	}
-
-	.recent-item:hover::before {
-		opacity: 1;
-	}
-
-	.recent-name {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 12.5px;
-		font-weight: 700;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--text-primary);
-	}
-
+	.recent-name,
 	.recent-path {
-		grid-column: 2;
-		margin-top: 2px;
-		font-family: var(--ui-font);
-		font-size: 10.5px;
-		font-style: italic;
-		color: var(--text-secondary);
-		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		opacity: 0.85;
+	}
+	.recent-name {
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.recent-path {
+		font-size: 12px;
+		color: var(--text-secondary);
+	}
+
+	@media (max-width: 820px) {
+		.content.with-recent {
+			grid-template-columns: minmax(0, 440px);
+			gap: 28px;
+		}
+	}
+	/* Short windows need the space for the buttons */
+	@media (max-height: 640px) {
+		.welcome {
+			padding-bottom: 32px;
+		}
+		.scene {
+			display: none;
+		}
 	}
 </style>

@@ -148,7 +148,6 @@
 		font-family: var(--ui-font);
 		font-size: 11px;
 		color: var(--text-muted);
-		letter-spacing: 0.04em;
 		flex-shrink: 0;
 		user-select: none;
 	}
@@ -215,7 +214,7 @@
 		text-overflow: ellipsis;
 		color: var(--text-secondary);
 		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 10.5px;
+		font-size: 11px;
 		letter-spacing: 0.06em;
 		text-align: right;
 	}

@@ -859,14 +859,10 @@
        For series projects in the Scenes level, a breadcrumb above the
        title hands the writer back to Episodes — it's a drill-down
        hierarchy, not a parallel-view toggle. -->
-	<!-- Hero — editorial masthead. Eyebrow context (FILM / SERIES / ←
-       EPISODES), big title, Manjari italic project subtitle, then
-       right cluster with the count as a big stat and the view
-       toggles in a typeset toolbar row. Ornamented bottom rule. -->
 	<header class="cards-hero">
 		<div class="hero-left">
-			<div class="hero-eyebrow">
-				{#if heroIsSeriesScenes}
+			{#if heroIsSeriesScenes}
+				<div class="hero-eyebrow">
 					<button
 						type="button"
 						class="hero-back"
@@ -886,22 +882,14 @@
 						>
 						<span>Episodes</span>
 					</button>
-					<span class="eyebrow-sep" aria-hidden="true">·</span>
+
 					<span class="eyebrow-context"
 						>Episode {String(documentStore.activeEpisode?.number ?? 1).padStart(2, '0')}</span
 					>
-				{:else if heroIsEpisodesLevel}
-					<span class="eyebrow-rule" aria-hidden="true"></span>
-					<span class="eyebrow-context">Series</span>
-					<span class="eyebrow-rule" aria-hidden="true"></span>
-				{:else}
-					<span class="eyebrow-rule" aria-hidden="true"></span>
-					<span class="eyebrow-context">Film</span>
-					<span class="eyebrow-rule" aria-hidden="true"></span>
-				{/if}
-			</div>
+				</div>
+			{/if}
 
-			<h1 class="hero-title">
+			<h1 class="display-title">
 				{#if heroIsEpisodesLevel}Episodes{:else}Scenes{/if}
 			</h1>
 
@@ -997,20 +985,13 @@
 				)}
 				{@const settingWord =
 					cardSetting === 'INT'
-						? 'INTERIOR'
+						? 'Interior'
 						: cardSetting === 'EXT'
-							? 'EXTERIOR'
+							? 'Exterior'
 							: cardSetting === 'INT_EXT'
-								? 'INT · EXT'
+								? 'Interior and exterior'
 								: ''}
 				{@const timeWord = (card.time ?? '').toUpperCase()}
-				<!-- Drag state is tracked by 1-based scene ORDINAL (sceneOrder + 1),
-				     not the displayed sceneNumber. sceneNumber is offset by the
-				     document's scene_number_start (a co-writing feature), whereas
-				     the drop-target detection and reorderScene both work in plain
-				     positional 1-based scene order. Mixing the two spaces silently
-				     broke drag-reorder for any file whose numbering didn't start
-				     at 1. -->
 				<div
 					class="card scene-card"
 					class:dragging={dragFromScene === card.sceneOrder + 1}
@@ -1019,12 +1000,6 @@
 					data-time={timeWord}
 					animate:flip={{ duration: 450, easing: cubicInOut }}
 				>
-					<!-- Gutter — the dominant typographic anchor of the card. The
-             zero-padded scene number reads as a chapter marker, set in
-             the editor's Courier Prime so it visually rhymes with the
-             scene-number gutter on the printed shooting script. The
-             1px right rule is hand-set, not a border, so it stops at
-             the footer hairline. -->
 					<div
 						class="card-gutter"
 						class:disabled={groupByLocation}
@@ -1045,14 +1020,12 @@
 
 					<div class="card-body">
 						<header class="card-header">
-							<!-- Eyebrow: "INTERIOR · DAY" / "EXTERIOR · NIGHT". Replaces
-                 the colored stripe and the I/E typographic chip — one
-                 line of typeset metadata reads cleaner than two
-                 ornaments at narrow column widths. -->
 							<div class="card-eyebrow">
 								{#if settingWord}<span class="eb-setting">{settingWord}</span>{/if}
 								{#if settingWord && timeWord}<span class="eb-sep" aria-hidden="true">·</span>{/if}
-								{#if timeWord}<span class="eb-time">{timeWord}</span>{/if}
+								{#if timeWord}<span class="eb-time"
+										>{timeWord.charAt(0) + timeWord.slice(1).toLowerCase()}</span
+									>{/if}
 								{#if !settingWord && !timeWord}<span class="eb-empty">No slug yet</span>{/if}
 							</div>
 
@@ -1142,10 +1115,6 @@
 									updateDescription(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
 								onkeydown={handleKeydown}></textarea>
 
-							<!-- Production-prep fields collapsed behind a disclosure
-                 (#159). Restyled to match the typeset tear-sheet
-                 aesthetic — small caps eyebrow, ruled hairline, italic
-                 hint of the populated values. -->
 							<details class="production-disclosure" open={hasProduction}>
 								<summary class="production-summary">
 									<span class="prod-toggle" aria-hidden="true"></span>
@@ -1261,18 +1230,11 @@
 </div>
 
 <style>
-	/* Cards canvas reads as the writer's planning desk — borrows the
-     editor's --page-grain texture so the surface feels like the same
-     paper environment, scaled to desk-size rather than page-size (#155).
-     The grain is a CSS variable that adapts to the active theme so
-     light and dark modes both get a subtle, theme-appropriate texture. */
 	.scene-cards-view {
 		width: 100%;
 		height: 100%;
 		overflow-y: auto;
 		background-color: var(--surface-base);
-		background-image: var(--page-grain);
-		background-repeat: repeat;
 		background-size: 360px 360px;
 		background-attachment: local;
 		padding: 24px;
@@ -1283,58 +1245,15 @@
      impossible to miss. Subtitle gives context (series name or active
      episode). The right-side cluster carries the level switcher,
      count, and per-level toggles. */
-	/* ─── Hero — editorial masthead ─────────────────────────────────────
-     Section title-page treatment, like a page from a typeset
-     shooting script. Two columns: left holds eyebrow + title +
-     subtitle; right holds a big stat number + view toolbar. The
-     bottom border is broken with a small ornament so the divider
-     reads as a typeset rule rather than a plain hairline. */
 	.cards-hero {
 		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: end;
 		gap: 32px;
-		margin-bottom: 28px;
+		margin-bottom: 12px;
 		padding: 4px 4px 22px;
 		font-family: var(--ui-font);
-	}
-
-	.cards-hero::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 1px;
-		background: linear-gradient(
-			to right,
-			transparent 0,
-			var(--border-subtle) 8%,
-			var(--border-subtle) 48%,
-			transparent 49.5%,
-			transparent 50.5%,
-			var(--border-subtle) 52%,
-			var(--border-subtle) 92%,
-			transparent 100%
-		);
-	}
-
-	.cards-hero::before {
-		content: '·';
-		position: absolute;
-		left: 50%;
-		bottom: -7px;
-		transform: translateX(-50%);
-		width: 14px;
-		height: 14px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--text-muted);
-		font-size: 14px;
-		line-height: 1;
-		background: var(--page-base, var(--surface-base));
 	}
 
 	.hero-left {
@@ -1344,40 +1263,21 @@
 		min-width: 0;
 	}
 
-	/* Eyebrow row — context indicator above the title. Shows
-     "— FILM —" / "— SERIES —" with hairline rules flanking the word
-     so it reads as a typeset section header. For the scenes-level
-     view inside a series, the rules are replaced by a back-button
-     breadcrumb + episode badge. */
 	.hero-eyebrow {
+		margin-bottom: 8px;
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
 		height: 14px;
 		font-family: var(--ui-font);
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.22em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
 	.eyebrow-context {
 		flex-shrink: 0;
 		color: var(--text-secondary);
-	}
-
-	.eyebrow-rule {
-		display: inline-block;
-		width: 28px;
-		height: 1px;
-		background: var(--border-medium);
-	}
-
-	.eyebrow-sep {
-		color: var(--border-medium);
-		font-weight: 400;
-		letter-spacing: 0;
 	}
 
 	.hero-back {
@@ -1391,8 +1291,7 @@
 		color: var(--text-muted);
 		font: inherit;
 		text-transform: inherit;
-		letter-spacing: inherit;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
 			background var(--motion-fast, 100ms) ease,
@@ -1404,38 +1303,19 @@
 		color: var(--accent);
 	}
 
-	/* Title — confident, larger weight, slightly tighter letter
-     spacing than the eyebrow. The dominant typographic mark on the
-     page. */
-	.hero-title {
-		margin: 0;
-		font-family: var(--ui-font);
-		font-size: 30px;
-		font-weight: 700;
-		line-height: 1;
-		letter-spacing: 0.02em;
-		text-transform: uppercase;
-		color: var(--text-primary);
-	}
-
-	/* Subtitle — Manjari italic for the project / episode title so
-     the bilingual identity comes through as more than a caption.
-     Series totals get a subdued numeric register beside it. */
 	.hero-subtitle {
 		margin: 0;
 		display: inline-flex;
 		align-items: baseline;
 		gap: 8px;
-		font-family: 'Manjari', var(--ui-font);
+		font-family: var(--ui-font);
 		font-size: 14px;
-		font-style: italic;
 		line-height: 1.3;
 		color: var(--text-secondary);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		max-width: 60vw;
-		letter-spacing: 0.005em;
 	}
 
 	.subtitle-name {
@@ -1450,11 +1330,9 @@
 		align-items: baseline;
 		gap: 6px;
 		font-family: var(--ui-font);
-		font-style: normal;
 		font-size: 11px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.02em;
 	}
 
 	.subtitle-meta strong {
@@ -1475,13 +1353,11 @@
 		flex-shrink: 0;
 	}
 
-	/* The count rendered as a typeset stat: large Courier numeral, tiny
-     tracked label below. Editorial sidebar number, not a chip. */
 	.hero-stat {
 		display: inline-flex;
 		align-items: baseline;
 		gap: 8px;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
+		font-family: var(--ui-font);
 	}
 
 	.stat-value {
@@ -1490,21 +1366,15 @@
 		line-height: 1;
 		color: var(--text-primary);
 		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.01em;
 	}
 
 	.stat-label {
 		font-family: var(--ui-font);
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
 		color: var(--text-secondary);
 	}
 
-	/* Toolbar — Compact + Group toggles in their own row. The toggles
-     are typeset pill controls (label + leading mark) — far more
-     considered than a native checkbox in this context. */
 	.hero-toolbar {
 		display: inline-flex;
 		align-items: center;
@@ -1512,11 +1382,6 @@
 		padding: 4px 0 0;
 	}
 
-	/* Pill toggle — typeset switch styled as a small badge. Off state
-     is an outlined pill with a hollow leading mark; on state fills
-     with accent-muted, the mark inverts to a filled accent dot, and
-     the label shifts to accent. Native checkbox is visually hidden
-     but still drives state + keyboard / screen-reader access. */
 	.toolbar-toggle {
 		position: relative;
 		display: inline-flex;
@@ -1531,9 +1396,8 @@
 		user-select: none;
 		cursor: pointer;
 		font-family: var(--ui-font);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.04em;
 		transition:
 			color var(--motion-fast, 100ms) ease,
 			border-color var(--motion-fast, 100ms) ease,
@@ -1670,14 +1534,6 @@
 		padding: 8px 14px;
 	}
 
-	/* ─── Scene card — typeset tear-sheet aesthetic ─────────────────────
-     The card is structured like a slug-numbered tear-sheet from a
-     printed shooting script: a dedicated left gutter holds a hero
-     scene number set in Courier, separated from the body by a 1px
-     rule. The body opens with a small-caps eyebrow ("INTERIOR · DAY")
-     and the heading slug below it, flowing into the editable section.
-     No filled INT/EXT chip, no full-height color stripe — those
-     ornaments competed with the slug. */
 	.card {
 		position: relative;
 		display: grid;
@@ -1685,7 +1541,7 @@
 		align-items: stretch;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-subtle);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		overflow: hidden;
 		min-height: 240px;
 		transition:
@@ -1704,7 +1560,7 @@
      selected a date. */
 	.card:hover {
 		border-color: var(--border-medium);
-		box-shadow: 0 6px 18px var(--shadow-soft, rgba(0, 0, 0, 0.05));
+		box-shadow: 0 6px 18px var(--shadow-soft);
 	}
 
 	.card.dragging {
@@ -1727,7 +1583,7 @@
 	}
 
 	.card.skeleton:hover {
-		box-shadow: 0 4px 14px var(--shadow-soft, rgba(0, 0, 0, 0.04));
+		box-shadow: 0 4px 14px var(--shadow-soft);
 	}
 
 	.card.skeleton .card-textarea {
@@ -1753,9 +1609,9 @@
 		pointer-events: none;
 		z-index: 1000;
 		display: none;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		overflow: hidden;
-		box-shadow: 0 16px 32px var(--shadow-heavy, rgba(0, 0, 0, 0.4));
+		box-shadow: 0 16px 32px var(--shadow-heavy);
 		opacity: 0.96;
 		/* Slight tilt gives the card a physical "picked up" feel. Keep the
        transform composable with the JS-driven translate by applying the
@@ -1774,9 +1630,6 @@
 		opacity: 0 !important;
 	}
 
-	/* Gutter — the dominant typographic anchor. A 1px right rule reads
-     as the page-margin gutter on a printed shooting script. Skeleton
-     cards keep the full-strength gutter; only the body greys out. */
 	.card-gutter {
 		position: relative;
 		display: flex;
@@ -1817,17 +1670,12 @@
 		opacity: 0.55;
 	}
 
-	/* The hero numeral — Courier Prime, tabular, set big enough to
-     anchor the card and read as an editorial chapter mark. Time-of-day
-     tints the digit warm or cool so the gutter still carries that
-     signal even though the colored stripe is gone. */
 	.gutter-number {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 26px;
 		font-weight: 700;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: -0.01em;
 		color: var(--text-secondary);
 		transition: color 160ms ease;
 	}
@@ -1836,13 +1684,13 @@
 	.card[data-time='MORNING'] .gutter-number,
 	.card[data-time='AFTERNOON'] .gutter-number,
 	.card[data-time='DAWN'] .gutter-number {
-		color: var(--accent-warm, #b58136);
+		color: var(--scene-day);
 	}
 
 	.card[data-time='NIGHT'] .gutter-number,
 	.card[data-time='DUSK'] .gutter-number,
 	.card[data-time='EVENING'] .gutter-number {
-		color: var(--accent-deep, #2a4d5c);
+		color: var(--scene-night);
 	}
 
 	.card.skeleton .gutter-number {
@@ -1865,9 +1713,6 @@
 		margin-bottom: 4px;
 	}
 
-	/* Eyebrow — small caps "INTERIOR · DAY" line that replaces both the
-     I/E typographic chip and the colored time stripe. Tracks
-     generously so it reads as typeset metadata, not a label. */
 	.card-eyebrow {
 		display: inline-flex;
 		align-items: baseline;
@@ -1875,10 +1720,8 @@
 		flex: 1;
 		min-width: 0;
 		font-family: var(--ui-font);
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 		line-height: 1.2;
 		overflow: hidden;
@@ -1898,25 +1741,22 @@
 	.card[data-time='MORNING'] .eb-time,
 	.card[data-time='AFTERNOON'] .eb-time,
 	.card[data-time='DAWN'] .eb-time {
-		color: var(--accent-warm, #b58136);
+		color: var(--scene-day);
 	}
 
 	.card[data-time='NIGHT'] .eb-time,
 	.card[data-time='DUSK'] .eb-time,
 	.card[data-time='EVENING'] .eb-time {
-		color: var(--accent-deep, #2a4d5c);
+		color: var(--scene-night);
 	}
 
 	.eb-sep {
 		color: var(--border-medium);
 		font-weight: 400;
-		letter-spacing: 0;
 	}
 
 	.eb-empty {
-		font-style: italic;
 		font-weight: 500;
-		letter-spacing: 0.04em;
 		text-transform: none;
 		color: var(--text-secondary);
 	}
@@ -1931,7 +1771,7 @@
 		padding: 4px 4px;
 		background: transparent;
 		border: 1px solid transparent;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
 		font-size: 13px;
 		font-weight: 700;
@@ -1963,7 +1803,7 @@
 		padding: 4px;
 		background: var(--surface-base);
 		border: 1px solid var(--accent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
 		font-size: 13px;
 		font-weight: 700;
@@ -1973,10 +1813,6 @@
 		outline: none;
 	}
 
-	/* Cast line — italic, small, prefixed with a typeset "w/" mark. The
-     mark tells the writer this is a cast list, not just floating
-     names; "w/" is the call-sheet shorthand and reads instantly to
-     anyone who's read a shooting schedule. */
 	.card-cast {
 		margin: 0 0 10px;
 		font-family: var(--ui-font);
@@ -1988,16 +1824,12 @@
 	.cast-mark {
 		display: inline-block;
 		margin-right: 4px;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
 		color: var(--text-secondary);
-		letter-spacing: 0.05em;
 	}
 
-	/* Action cluster — duplicate + delete. Hidden at rest (opacity 0)
-     so the eyebrow has room to breathe, surface on hover. The bigger
-     rest-state typography deserves a quieter chrome. */
 	.card-actions-cluster {
 		display: inline-flex;
 		align-items: center;
@@ -2023,7 +1855,7 @@
 		border: none;
 		background: transparent;
 		color: var(--text-muted);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		flex-shrink: 0;
 		transition:
@@ -2041,9 +1873,6 @@
 		outline-offset: 1px;
 	}
 
-	/* Footer — page estimate as a small Courier note in the right
-     corner with a hairline rule above. Reads as a marginal
-     annotation, not a separate UI strip. */
 	.card-footer {
 		margin-top: auto;
 		padding: 8px 0 12px;
@@ -2053,13 +1882,11 @@
 	}
 
 	.page-estimate {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.06em;
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
-		text-transform: uppercase;
 	}
 
 	.card-editable {
@@ -2070,15 +1897,6 @@
 		padding-bottom: 10px;
 	}
 
-	/* Production disclosure (#159) — collapses extras / location group
-     / shoot date behind a single tight summary row. Auto-opens when
-     any production field has content so populated cards never hide
-     the writer's data; collapsed by default for empty cards so the
-     eyebrow wall is gone. */
-	/* Production disclosure — typeset eyebrow + hairline rules above
-     and below the row, so the disclosure reads as a section break in
-     the body, not as a separate UI element. The italic hint of the
-     populated values keeps the closed state informative. */
 	.production-disclosure {
 		margin: 6px 0 10px;
 		border-top: 1px solid var(--border-subtle);
@@ -2103,11 +1921,6 @@
 		display: none;
 	}
 
-	/* Editorial +/− disclosure marker (#185). Lifted from the marketing
-     site's "Other platforms" details. The pseudo-element flips between
-     `+` and `−` on [open], painted in --marker-color so the toggle reads
-     as the same vocabulary as the other section numerals. Mono-font
-     keeps the glyphs centered and uniform. */
 	.prod-toggle {
 		display: inline-flex;
 		align-items: center;
@@ -2115,11 +1928,11 @@
 		width: 12px;
 		height: 12px;
 		flex-shrink: 0;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 12px;
 		font-weight: 700;
 		line-height: 1;
-		color: var(--marker-color);
+		color: var(--text-muted);
 		transform: translateY(-1px);
 	}
 
@@ -2133,10 +1946,8 @@
 
 	.production-label {
 		font-family: var(--ui-font);
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
 		color: var(--text-secondary);
 		flex-shrink: 0;
 	}
@@ -2148,10 +1959,8 @@
 		min-width: 0;
 		flex: 1;
 		font-family: var(--ui-font);
-		font-size: 10.5px;
-		font-style: italic;
+		font-size: 11px;
 		color: var(--text-secondary);
-		letter-spacing: 0.01em;
 	}
 
 	.production-hint.muted {
@@ -2169,11 +1978,6 @@
 		gap: 10px;
 	}
 
-	/* Production-scoped fields — distinct from the body notepad style.
-     These are scheduling metadata (extras, location, date), so they
-     read as compact form cells with tiny tracked labels above and
-     bordered input boxes below. The labels are scoped to inside the
-     disclosure, so they don't add to the top-level eyebrow wall. */
 	.prod-field {
 		display: flex;
 		flex-direction: column;
@@ -2190,10 +1994,8 @@
 
 	.prod-label {
 		font-family: var(--ui-font);
-		font-size: 8.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -2201,12 +2003,12 @@
 		width: 100%;
 		height: 32px;
 		padding: 0 9px;
-		font-size: 11.5px;
+		font-size: 12px;
 		line-height: 1.3;
 		color: var(--text-primary);
 		background: var(--surface-base);
 		border: 1px solid var(--border-subtle);
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		font-family: var(--editor-font-en), var(--editor-font-ml), var(--ui-font);
 		box-sizing: border-box;
 		transition:
@@ -2226,14 +2028,9 @@
 
 	.prod-input::placeholder {
 		color: var(--text-secondary);
-		font-style: italic;
 		opacity: 0.65;
 	}
 
-	/* Textareas + inputs: notepad treatment. No border at rest — a soft
-     lower hairline reads as a ruled writing line. Hover lifts the
-     hairline; focus surfaces the field with a subtle bg + accent
-     underline. Far less rectangle-noise than the bordered version. */
 	.card-textarea {
 		width: 100%;
 		padding: 6px 0;
@@ -2253,8 +2050,6 @@
 		flex: 1;
 		min-height: 56px;
 		overflow: auto;
-		/* Tame the WebKit scrollbar so it reads as a hairline groove in
-       the page rather than a separate scrollable-region affordance. */
 		scrollbar-width: thin;
 		scrollbar-color: var(--border-medium) transparent;
 	}
@@ -2280,9 +2075,8 @@
 	.card-textarea.card-notes {
 		flex: 0 0 auto;
 		min-height: 36px;
-		font-style: italic;
 		color: var(--text-secondary);
-		font-size: 11.5px;
+		font-size: 12px;
 	}
 
 	.card-textarea:hover {
@@ -2313,13 +2107,12 @@
 		gap: 8px;
 		min-height: 240px;
 		border: 1px dashed var(--border-medium);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 500;
-		letter-spacing: 0.04em;
 		cursor: pointer;
 		transition:
 			border-color 200ms ease,

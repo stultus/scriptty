@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Spot from './illustrations/Spot.svelte';
 	import { untrack } from 'svelte';
 	import { save } from '@tauri-apps/plugin-dialog';
 	import { writeFile } from '@tauri-apps/plugin-fs';
@@ -181,25 +182,16 @@
 		return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 	}
 
-	/** Label pair surfaced in the right pane's header — eyebrow gives the
-	 *  category, title gives the human-readable name. Keeps the right-pane
-	 *  geometry stable while signalling which view is active. */
-	// Pane titles get an HTML <em> slot so the mh-title rule colorises one
-	// word per heading — same editorial accent as the marketing site.
-	let activeTabLabel = $derived.by<{ eyebrow: string; title: string }>(() => {
-		switch (activeTab) {
-			case 'overview':
-				return { eyebrow: 'At a glance', title: 'The <em>script</em> at a glance' };
-			case 'characters':
-				return { eyebrow: 'Cast report', title: 'Characters by <em>dialogue</em>' };
-			case 'locations':
-				return { eyebrow: 'Production prep', title: 'Where it <em>happens</em>' };
-			case 'schedule':
-				return { eyebrow: 'Production prep', title: 'The <em>shoot</em> schedule' };
-			case 'episodes':
-				return { eyebrow: 'Series report', title: 'Every <em>episode</em>, side by side' };
-		}
-	});
+	/** The heading above the right-hand pane. */
+	let activeTabLabel = $derived(
+		{
+			overview: 'The script at a glance',
+			characters: 'Characters by dialogue',
+			locations: 'Locations',
+			schedule: 'Shoot schedule',
+			episodes: 'Episodes side by side'
+		}[activeTab]
+	);
 
 	let stats = $state<Stats>(untrack(() => computeStats()));
 	let episodeStats = $state<EpisodeStat[]>(untrack(() => computeEpisodeStats()));
@@ -1048,15 +1040,10 @@
 			<section class="stats-pane">
 				<header class="pane-header">
 					<div class="pane-title-block">
-						<div class="mh-eyebrow" aria-hidden="true">
-							<span class="mh-rule"></span>
-							<span>{activeTabLabel.eyebrow}</span>
-						</div>
 						<!-- {@html} OK — `title` is a hand-authored literal at the
 						 top of this file (see activeTabLabel $derived); never
 						 fed user input. -->
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						<h3 class="mh-title pane-title">{@html activeTabLabel.title}</h3>
+						<h3 class="display-title pane-title">{activeTabLabel}</h3>
 					</div>
 					<div class="pane-actions">
 						{#if canExportCsv}
@@ -1127,9 +1114,7 @@
 
 						<div class="breakdown-block">
 							<div class="block-heading">
-								<span class="block-rule"></span>
 								<span class="block-title">Scene breakdown</span>
-								<span class="block-rule"></span>
 							</div>
 							<div class="breakdown-bars">
 								<div class="bar-pair">
@@ -1265,7 +1250,7 @@
 							</div>
 						{:else}
 							<div class="empty-pane">
-								<span class="empty-glyph">∅</span>
+								<Spot name="people" />
 								<p>No characters yet — add a Character element to populate this report.</p>
 							</div>
 						{/if}
@@ -1336,7 +1321,7 @@
 							</div>
 						{:else}
 							<div class="empty-pane">
-								<span class="empty-glyph">∅</span>
+								<Spot name="place" />
 								<p>
 									No locations parsed — write scene headings like <em>INT. KITCHEN — DAY</em> to populate
 									this report.
@@ -1456,10 +1441,6 @@
 										</tr>
 									</thead>
 									{#if schedSortKey === null}
-										<!-- Default view: grouped by shoot date with per-day
-                         header + total. Mirrors the printed Daily Shoot
-                         List PDF so the on-screen and printed schedules
-                         read the same way. (#136) -->
 										{#each groupedSchedule as group (group.date || 'unscheduled')}
 											<tbody class="schedule-group">
 												<tr class="schedule-group-header" class:unscheduled={group.date === ''}>
@@ -1509,7 +1490,7 @@
 							</div>
 						{:else}
 							<div class="empty-pane">
-								<span class="empty-glyph">∅</span>
+								<Spot name="calendar" />
 								<p>No scenes yet.</p>
 							</div>
 						{/if}
@@ -1689,7 +1670,7 @@
 							</div>
 						{:else}
 							<div class="empty-pane">
-								<span class="empty-glyph">∅</span>
+								<Spot name="episodes" />
 								<p>No episodes yet.</p>
 							</div>
 						{/if}
@@ -1762,12 +1743,10 @@
 	/* Rail header — sits above the tab list as a department marker. */
 	.rail-header h2 {
 		margin: 0;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--marker-color);
+		color: var(--text-muted);
 	}
 
 	.rail-nav {
@@ -1785,10 +1764,10 @@
 		padding: 9px 10px;
 		background: transparent;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		color: var(--text-secondary);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		cursor: pointer;
 		text-align: left;
 		transition:
@@ -1831,9 +1810,8 @@
 		border-radius: 9px;
 		background: var(--surface-elevated);
 		color: var(--text-muted);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.02em;
 	}
 
 	.rail-item.active .rail-count {
@@ -1851,7 +1829,7 @@
 		padding: 2px;
 		background: var(--surface-base);
 		border: 1px solid var(--border-subtle);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 	}
 
 	.scope-seg {
@@ -1859,13 +1837,11 @@
 		padding: 5px 8px;
 		background: transparent;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		color: var(--text-muted);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
 		cursor: pointer;
 		transition:
 			background var(--motion-fast, 100ms) ease,
@@ -1878,7 +1854,7 @@
 
 	.scope-seg.active {
 		background: var(--surface-float);
-		color: var(--marker-color);
+		color: var(--text-muted);
 		box-shadow: 0 1px 2px var(--shadow-soft);
 	}
 
@@ -1896,10 +1872,10 @@
 		padding: 8px 10px;
 		background: transparent;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		color: var(--text-muted);
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		cursor: pointer;
 		transition:
 			background var(--motion-fast, 100ms) ease,
@@ -1963,11 +1939,11 @@
 		height: 30px;
 		padding: 0 11px;
 		border: 1px solid var(--border-medium);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-secondary);
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -1990,7 +1966,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 20px;
@@ -2027,36 +2003,20 @@
 		padding: 18px 18px 16px;
 		background: var(--surface-base);
 		border: 1px solid var(--border-subtle);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		position: relative;
 		overflow: hidden;
-	}
-
-	/* Quiet diagonal stripe in the hero stat — adds a touch of texture
-     without competing with the numbers. Uses page-grain tokens so the
-     theme drives the visual weight. */
-	.hero-stat::after {
-		content: '';
-		position: absolute;
-		top: 0;
-		right: 0;
-		width: 60px;
-		height: 60px;
-		background: linear-gradient(135deg, transparent 50%, var(--accent-muted) 50%);
-		opacity: 0.5;
-		pointer-events: none;
 	}
 
 	/* Big stat numerals stay in Courier Prime so the figures align as
      tabular-nums across rows. Promotion: lift the size and tighten so
      the digits read as the loud center of each tile. */
 	.hero-value {
-		font-family: var(--editor-font-en), var(--ui-font);
+		font-family: var(--ui-font);
 		font-size: 34px;
 		font-weight: 700;
 		color: var(--text-primary);
 		line-height: 1;
-		letter-spacing: -0.01em;
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -2065,18 +2025,13 @@
 		font-size: 14px;
 		font-weight: 500;
 		color: var(--text-muted);
-		letter-spacing: 0;
 	}
 
-	/* Hero label — Courier marker eyebrow. Reads as a department label
-     above each big stat. */
 	.hero-label {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--marker-color);
+		color: var(--text-muted);
 	}
 
 	/* ─── Block heading (centered with rule) ─── */
@@ -2094,10 +2049,8 @@
 	}
 
 	.block-title {
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -2130,7 +2083,7 @@
 		position: relative;
 		height: 8px;
 		background: var(--surface-base);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		overflow: hidden;
 	}
 
@@ -2138,7 +2091,7 @@
 		display: block;
 		height: 100%;
 		background: var(--accent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		transition: width 200ms ease;
 	}
 
@@ -2147,7 +2100,7 @@
 		opacity: 0.75;
 	}
 	.bar-fill.warm {
-		background: var(--accent-warm, #d6a14a);
+		background: var(--accent-warm);
 	}
 	.bar-fill.cool {
 		background: var(--text-secondary);
@@ -2165,14 +2118,14 @@
 	/* ─── Data tables ─── */
 	.data-table-wrap {
 		border: 1px solid var(--border-subtle);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
 	.data-table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 12.5px;
+		font-size: 13px;
 	}
 
 	.data-table thead {
@@ -2180,11 +2133,9 @@
 	}
 
 	.data-table th {
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
 		color: var(--text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
 		padding: 0;
 		border-bottom: 1px solid var(--border-subtle);
 		text-align: left;
@@ -2209,7 +2160,6 @@
 		color: inherit;
 		font: inherit;
 		text-transform: inherit;
-		letter-spacing: inherit;
 		text-align: inherit;
 		cursor: pointer;
 		transition:
@@ -2286,16 +2236,13 @@
 		color: var(--accent);
 	}
 
-	/* Schedule group header — one per shoot date in the default view.
-     Reads as a typographic eyebrow, not a data row: bigger top padding,
-     accent left rule, mixed-weight label + meta. (#136) */
 	.schedule-group-header td {
 		padding: 14px 12px 8px;
 		background: var(--surface-base);
 		border-top: 1px solid var(--border-medium);
 		border-bottom: 1px solid var(--border-subtle);
 		color: var(--text-primary);
-		font-size: 11.5px;
+		font-size: 12px;
 		box-shadow: inset 3px 0 0 var(--accent);
 	}
 
@@ -2310,7 +2257,6 @@
 
 	.sg-label {
 		font-weight: 600;
-		letter-spacing: 0.02em;
 		margin-right: 14px;
 	}
 
@@ -2318,11 +2264,9 @@
 		display: inline-flex;
 		align-items: baseline;
 		gap: 6px;
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
 	}
 
 	.sg-sep {
@@ -2359,18 +2303,19 @@
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-muted);
-		font-size: 11.5px;
+		font-size: 12px;
 		width: 56px;
 	}
 
 	.col-name {
 		font-weight: 500;
+		white-space: nowrap;
 		color: var(--text-primary);
 	}
 
 	.col-meta {
 		color: var(--text-secondary);
-		font-size: 11.5px;
+		font-size: 12px;
 	}
 
 	.col-bar {
@@ -2384,19 +2329,18 @@
 		width: 28px;
 		margin-right: 8px;
 		color: var(--text-muted);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 	}
 
 	/* Inline percentage bar — visual sibling of the breakdown bars on the
      overview tab so the two views read as the same system. */
 	.inline-bar {
 		display: inline-block;
-		width: calc(100% - 44px);
+		width: calc(100% - 56px);
 		height: 6px;
 		background: var(--surface-base);
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		overflow: hidden;
 		vertical-align: middle;
 		margin-right: 8px;
@@ -2406,7 +2350,7 @@
 		display: block;
 		height: 100%;
 		background: var(--accent);
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 	}
 
 	.inline-bar-value {
@@ -2415,7 +2359,7 @@
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 		color: var(--text-primary);
-		font-size: 11.5px;
+		font-size: 12px;
 		vertical-align: middle;
 	}
 
@@ -2427,10 +2371,8 @@
 		height: 18px;
 		padding: 0 8px;
 		border-radius: 9px;
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 		background: var(--surface-base);
 		color: var(--text-secondary);
 	}
@@ -2461,19 +2403,17 @@
 		min-width: 26px;
 		padding: 1px 6px;
 		background: var(--surface-base);
-		color: var(--marker-color);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
+		color: var(--text-muted);
+		font-family: var(--ui-font);
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.04em;
 		font-variant-numeric: tabular-nums;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border-subtle);
 	}
 
 	.ep-untitled {
 		color: var(--text-muted);
-		font-style: italic;
 	}
 
 	/* Status pill — one for each EpisodeStatus. Same hue family as the
@@ -2482,11 +2422,9 @@
 	.status-pill {
 		display: inline-block;
 		padding: 1px 8px;
-		border-radius: 10px;
-		font-size: 10px;
+		border-radius: var(--radius-lg);
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
 		background: var(--surface-base);
 		color: var(--text-secondary);
 		border: 1px solid var(--border-subtle);
@@ -2497,7 +2435,7 @@
 	}
 
 	.status-pill.status-draft {
-		color: var(--marker-color);
+		color: var(--text-muted);
 		border-color: var(--accent-warm-muted);
 	}
 
@@ -2534,13 +2472,12 @@
 	.empty-pane p {
 		margin: 0;
 		max-width: 360px;
-		font-size: 12.5px;
+		font-size: 13px;
 		line-height: 1.5;
 	}
 
 	.empty-pane em {
-		font-family: var(--editor-font-en);
-		font-style: normal;
+		font-family: var(--ui-font);
 		color: var(--text-secondary);
 	}
 </style>

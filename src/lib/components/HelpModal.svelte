@@ -119,12 +119,7 @@
 		<div class="modal-card" use:focusTrap>
 			<div class="modal-header">
 				<div class="modal-header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>The Manual</span>
-						<span class="mh-rule"></span>
-					</div>
-					<h2 id="help-title" class="mh-title help-title">How to <em>use</em> Scriptty</h2>
+					<h2 id="help-title" class="display-title">How to use Scriptty</h2>
 				</div>
 				<button
 					class="btn-close"
@@ -885,10 +880,7 @@
 		max-height: 820px;
 		box-shadow: var(--modal-shadow);
 		animation: modal-in var(--modal-anim-duration) ease-out;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -907,7 +899,7 @@
 
 	.modal-header {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
 		padding: 20px 24px 18px;
@@ -922,16 +914,6 @@
 		min-width: 0;
 	}
 
-	.modal-header :global(.mh-eyebrow) {
-		flex-shrink: 0;
-	}
-
-	.help-title {
-		margin: 0;
-		font-size: 18px;
-		line-height: 1;
-	}
-
 	.btn-close {
 		width: 28px;
 		height: 28px;
@@ -939,7 +921,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 18px;
@@ -994,9 +976,9 @@
 		border: none;
 		background: transparent;
 		color: var(--text-secondary);
-		font-size: 12.5px;
+		font-size: 13px;
 		font-family: inherit;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
 			background 120ms ease,
@@ -1021,7 +1003,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		font-size: 11.5px;
+		font-size: 12px;
 	}
 
 	.about-link {
@@ -1070,7 +1052,6 @@
 		font-weight: 600;
 		color: var(--text-primary);
 		margin: 0 0 12px;
-		letter-spacing: -0.01em;
 	}
 
 	.help-section p {
@@ -1093,10 +1074,6 @@
 		margin: 4px 0;
 	}
 
-	/* Inline `code` chip — Courier Prime so it reads as the same voice as
-     the marketing site's quick-reference column and the editor's body
-     text. The accent-warm-muted surface picks up the marker hue family
-     so a `.screenplay` reference and a `№ 02` numeral feel related. */
 	code {
 		font-size: 12px;
 		background: var(--accent-warm-muted);
@@ -1107,9 +1084,6 @@
 		letter-spacing: 0.01em;
 	}
 
-	/* Physical-key feel via a 2px bottom border, matching the marketing
-     site's `kbd`. Reads as a printable keycap without becoming
-     skeuomorphic — the heavier bottom edge does all the work. */
 	kbd {
 		display: inline-block;
 		font-size: 11px;
@@ -1117,7 +1091,7 @@
 		padding: 1px 6px;
 		border: 1px solid var(--border-medium);
 		border-bottom-width: 2px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-elevated);
 		color: var(--text-primary);
 		line-height: 1.6;
@@ -1143,8 +1117,6 @@
 		font-size: 11px;
 		font-weight: 600;
 		color: var(--text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 		padding: 6px 8px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
@@ -1161,7 +1133,6 @@
 
 	.hint {
 		font-size: 12px;
-		font-style: italic;
 		color: var(--text-muted);
 	}
 
@@ -1177,11 +1148,9 @@
 	}
 
 	.shortcut-group h4 {
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 700;
 		color: var(--text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
 		margin: 0 0 8px;
 	}
 
@@ -1191,7 +1160,7 @@
 		column-gap: 12px;
 		row-gap: 6px;
 		margin: 0;
-		font-size: 12.5px;
+		font-size: 13px;
 	}
 
 	.shortcut-group dt {

@@ -19,8 +19,7 @@
 	// obvious where to add a new project type.
 	const COPY = {
 		film: {
-			eyebrow: 'A New Film',
-			headlineHtml: 'Title <em>your</em> film',
+			headline: 'Name your film',
 			fieldLabel: 'Film title',
 			placeholder: 'e.g. The Last Reel',
 			hint: 'You can edit metadata, draft number, and contact info after the film is created.',
@@ -28,8 +27,7 @@
 			fallback: 'Untitled'
 		},
 		series: {
-			eyebrow: 'A New Series',
-			headlineHtml: 'Title <em>your</em> series',
+			headline: 'Name your series',
 			fieldLabel: 'Series title',
 			placeholder: 'e.g. The Return',
 			hint: 'You can add episodes and edit metadata after the series is created.',
@@ -87,20 +85,8 @@
 		tabindex="-1"
 	>
 		<div class="modal-card" use:focusTrap>
-			<!-- Editorial masthead — eyebrow + display title. Reads as the
-           opening page of a film/series bible rather than a generic
-           dialog. Copy is per-kind via the COPY table above. -->
 			<header class="masthead">
-				<div class="mh-eyebrow is-centered" aria-hidden="true">
-					<span class="mh-rule"></span>
-					<span>{copy.eyebrow}</span>
-					<span class="mh-rule"></span>
-				</div>
-				<!-- {@html} OK here — `copy.headlineHtml` is a hand-authored
-					 literal in this same file (e.g. "Title <em>your</em>
-					 film"); never fed user input. -->
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				<h2 id="new-project-heading" class="series-display">{@html copy.headlineHtml}</h2>
+				<h2 id="new-project-heading" class="display-title">{copy.headline}</h2>
 				<button class="btn-close" onclick={handleCancel} aria-label="Close">&times;</button>
 			</header>
 
@@ -137,10 +123,7 @@
 		align-items: center;
 		justify-content: center;
 		z-index: var(--modal-z-stacked);
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 	}
 
 	.modal-card {
@@ -166,9 +149,6 @@
 		}
 	}
 
-	/* Centered editorial masthead — replaces the flat header bar. The
-     close button floats top-right via absolute positioning so the
-     centered composition stays balanced. */
 	.masthead {
 		position: relative;
 		text-align: center;
@@ -180,24 +160,9 @@
 		gap: 10px;
 	}
 
-	.series-display {
-		margin: 0;
-		font-family: var(--display-font);
-		font-size: 26px;
-		font-weight: 600;
-		line-height: 1.1;
-		letter-spacing: -0.01em;
-		color: var(--text-primary);
-	}
-
 	/* `:global` because the <em> is injected via {@html} from the COPY
      table, so Svelte's CSS pruner can't see it statically and would
      otherwise drop this rule. */
-	:global(.series-display em) {
-		font-style: italic;
-		font-weight: 500;
-		color: var(--marker-color);
-	}
 
 	.btn-close {
 		position: absolute;
@@ -209,7 +174,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 18px;
@@ -238,21 +203,14 @@
 		gap: 8px;
 	}
 
-	/* Tracked-caps eyebrow label so the single field reads as a
-     ceremonial inscription, not a form input. */
 	.field-label {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 9.5px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.22em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 		text-align: center;
 	}
 
-	/* Bare-bones input — no rounded box. Just a hairline rule under a
-     centered display-font value. The series title is the only field
-     so it gets all the visual weight. */
 	.field input {
 		height: 44px;
 		padding: 0 6px;
@@ -264,7 +222,6 @@
 		font-family: var(--display-font);
 		font-size: 22px;
 		font-weight: 600;
-		letter-spacing: -0.005em;
 		text-align: center;
 		outline: none;
 		transition: border-color 160ms ease;
@@ -272,7 +229,6 @@
 
 	.field input::placeholder {
 		color: var(--text-muted);
-		font-style: italic;
 		font-weight: 400;
 	}
 
@@ -283,7 +239,6 @@
 	.hint {
 		margin: 4px 0 0;
 		font-size: 12px;
-		font-style: italic;
 		color: var(--text-muted);
 		text-align: center;
 		line-height: 1.5;
@@ -301,8 +256,8 @@
 	.btn-primary {
 		height: 30px;
 		padding: 0 14px;
-		border-radius: 6px;
-		font-size: 12.5px;
+		border-radius: var(--radius-sm);
+		font-size: 13px;
 		font-family: inherit;
 		cursor: pointer;
 		transition:
@@ -322,9 +277,9 @@
 	}
 
 	.btn-primary {
-		background: var(--accent);
-		border: 1px solid var(--accent);
-		color: var(--text-on-accent);
+		background: var(--primary);
+		border: 1px solid var(--primary);
+		color: var(--text-on-primary);
 		font-weight: 500;
 	}
 

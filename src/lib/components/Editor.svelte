@@ -519,12 +519,12 @@
 		const nodeName = state.selection.$from.parent.type.name;
 		// Convert node type name to display name
 		const displayNames: Record<string, string> = {
-			scene_heading: 'SCENE HEADING',
-			action: 'ACTION',
-			character: 'CHARACTER',
-			parenthetical: 'PARENTHETICAL',
-			dialogue: 'DIALOGUE',
-			transition: 'TRANSITION'
+			scene_heading: 'Scene heading',
+			action: 'Action',
+			character: 'Character',
+			parenthetical: 'Parenthetical',
+			dialogue: 'Dialogue',
+			transition: 'Transition'
 		};
 		editorStore.currentElement = displayNames[nodeName] ?? nodeName.toUpperCase();
 
@@ -941,7 +941,7 @@
 		border: none;
 		background: transparent;
 		color: var(--text-muted);
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		display: flex;
 		align-items: center;
@@ -968,15 +968,10 @@
 	/* Shared tokens — keep in lock-step with .field-label in SceneCardsView.svelte */
 	.ann-label {
 		display: block;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		font-size: var(--label-font-size);
 		font-weight: var(--label-font-weight);
 		color: var(--label-color);
-		text-transform: uppercase;
-		letter-spacing: var(--label-tracking);
 		margin-bottom: 2px;
 	}
 
@@ -1031,9 +1026,6 @@
 		line-height: 1.6;
 		color: var(--text-on-page);
 		background-color: var(--page-bg);
-		background-image: var(--page-grain);
-		background-repeat: repeat;
-		background-size: 240px 240px;
 		border-radius: 2px;
 		box-shadow:
 			inset 0 1px 0 var(--page-edge-highlight),
@@ -1063,14 +1055,6 @@
 		position: relative;
 	}
 
-	/* Signature gutter scene number — floats into the left margin and
-     mirrors the SceneCardsView card-gutter typography: zero-padded
-     Courier Prime numeral, large enough to anchor the page like a
-     printed shooting-script slug-number. Right-aligned so two- and
-     three-digit numbers sit on the same rail. Tinted warm/cool by
-     time-of-day via the data-time attribute the navigator uses (set
-     by Editor's plugin) — keeps the page-margin numerals visually
-     synchronized with the card view's gutter numerals. */
 	:global(.ProseMirror .scene-heading::before) {
 		content: counter(scene-counter, decimal-leading-zero);
 		position: absolute;
@@ -1091,11 +1075,11 @@
 	}
 
 	:global(.ProseMirror .scene-heading.time-day::before) {
-		color: var(--accent-warm);
+		color: var(--page-day);
 	}
 
 	:global(.ProseMirror .scene-heading.time-night::before) {
-		color: var(--accent-deep);
+		color: var(--page-night);
 	}
 
 	:global(.ProseMirror .scene-characters-line) {
@@ -1103,10 +1087,7 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 6px;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		font-size: 11px;
 		line-height: 1.5;
 		margin: 0 0 0.9em 0;
@@ -1175,9 +1156,6 @@
 		opacity: 0.85;
 	}
 
-	/* Parenthetical: italic direction note, slightly smaller than body so it
-     reads as a whispered aside rather than a peer to dialogue (issue #70).
-     Text-align: center keeps it visually anchored beneath the character. */
 	:global(.ProseMirror .parenthetical) {
 		text-align: center;
 		margin-top: 0;
@@ -1197,12 +1175,11 @@
 	:global(.ProseMirror .transition) {
 		text-align: right;
 		margin-top: 1em;
-		color: var(--accent-deep);
+		color: var(--page-transition);
 		letter-spacing: 0.1em;
 		font-weight: 700;
 	}
 
-	/* ─── Inline formatting (bold, italic, underline) ─── */
 	:global(.ProseMirror strong) {
 		font-weight: bold;
 	}
@@ -1228,12 +1205,9 @@
 		overflow-y: auto;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-subtle);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		box-shadow: 0 4px 16px var(--shadow-medium);
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		font-size: 13px;
 	}
 

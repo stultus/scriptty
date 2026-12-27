@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Logo from './illustrations/Logo.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 
 	let {
@@ -135,16 +136,10 @@
 
 <div class="title-bar">
 	<div class="btn-group left">
-		<!-- App wordmark — Fraunces SemiBold "Scriptty." with the period in
-         the marker color, mirroring the magazine-cover hero on the
-         marketing site (stultus.in/scriptty). The dot is the visual
-         signature; everything else is restraint. The hairline rule
-         keeps the gutter divider between the mark and the toolbar
-         icons. -->
 		<span class="wordmark" aria-hidden="true" title="Scriptty">
-			<span class="wordmark-text">Scriptty<span class="wordmark-dot">.</span></span>
+			<Logo size={22} stroke={46} />
+			Scriptty
 		</span>
-		<span class="wordmark-rule" aria-hidden="true"></span>
 		<button
 			class="btn-icon"
 			onclick={onToggleSidebar}
@@ -171,19 +166,7 @@
 	</div>
 
 	<div class="title-zone">
-		<!-- Refined title card — small flanking middle-dot ornaments
-         frame the title like a printed running header in a book.
-         The marks fade in symmetrically on the title so the centred
-         display reads as a typographic composition, not bare text.
-         Hidden when there's no project yet (Untitled state) so the
-         empty bar doesn't look decorated for nothing. -->
-		{#if documentStore.document}
-			<span class="title-ornament left" aria-hidden="true">·</span>
-		{/if}
 		<span class="title">{displayTitle}</span>
-		{#if documentStore.document && !(documentStore.isSeries && documentStore.activeEpisode)}
-			<span class="title-ornament right" aria-hidden="true">·</span>
-		{/if}
 		{#if documentStore.isSeries && documentStore.activeEpisode}
 			<button
 				class="episode-label"
@@ -461,60 +444,21 @@
 		padding: 0 12px;
 		background: var(--surface-elevated);
 		border-bottom: 1px solid var(--border-subtle);
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		user-select: none;
 		flex-shrink: 0;
 	}
 
-	/* Brand wordmark — Fraunces SemiBold display serif, mixed case,
-     period in the marker color. Mirrors the magazine-cover hero on
-     stultus.in/scriptty so the app and the marketing site read as
-     one identity. */
 	.wordmark {
 		display: inline-flex;
 		align-items: center;
-		height: 26px;
-		margin: 0 0 0 2px;
-		padding: 0 8px 0 6px;
-		line-height: 1;
-		user-select: none;
-		-webkit-app-region: drag;
-	}
-
-	.wordmark-text {
+		gap: 7px;
+		margin: 0 8px 0 2px;
 		font-family: var(--display-font);
-		/* Slight optical lift so descender alignment with the period
-       feels even — Fraunces SemiBold sits a touch low against the
-       baseline at this size. */
-		font-size: 19px;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-		color: var(--text-primary);
+		font-size: 18px;
+		font-weight: 700;
 		line-height: 1;
-	}
-
-	/* The period — the visual signature of the wordmark. Painted in
-     --marker-color (terracotta) so the punctuation reads as the
-     editorial accent, not as flat punctuation. Negative margin pulls
-     it tight against the final 'y' so the dot kisses the wordmark
-     rather than floating away from it. */
-	.wordmark-dot {
-		color: var(--marker-color);
-		margin-left: -0.04em;
-	}
-
-	/* Hairline gutter rule — separates the colophon from the icon
-     group like a typographer's rule between sections. 14px tall
-     to feel like a measured cap-height divider, not a UI border. */
-	.wordmark-rule {
-		width: 1px;
-		height: 14px;
-		background: var(--border-medium);
-		margin: 0 4px 0 2px;
-		flex-shrink: 0;
+		color: var(--text-primary);
 		-webkit-app-region: drag;
 	}
 
@@ -536,44 +480,14 @@
 		min-width: 0;
 	}
 
-	/* Title set in Courier Prime so it reads as printed-on-paper rather
-     than generic UI text — picks up Scriptty's typographic identity
-     (#170). Mixed-script titles fall through to Manjari/Noto for
-     non-Latin glyphs via the editor-font-ml chain. Slightly looser
-     tracking + small caps tracking widget on the flanking ornaments
-     gives this a "running header in a typeset book" feel rather
-     than a generic OS title. */
 	.title {
 		color: var(--text-primary);
-		font-family: var(--editor-font-en), 'Manjari', 'Noto Sans Malayalam', ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 13px;
-		font-weight: 700;
-		letter-spacing: 0.02em;
+		font-weight: 600;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	/* Title ornaments — small middle-dot characters flanking the
-     title like the section dingbats in a printed book. Muted so
-     they read as composition, not punctuation. The .left dot sits
-     a bit further from the title than the .right one to optically
-     compensate for the dot's leftward weight. */
-	.title-ornament {
-		color: var(--text-muted);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 14px;
-		line-height: 1;
-		opacity: 0.55;
-		flex-shrink: 0;
-		transform: translateY(-1px);
-		user-select: none;
-	}
-	.title-ornament.left {
-		margin-right: -2px;
-	}
-	.title-ornament.right {
-		margin-left: -2px;
 	}
 
 	/* Episode badge button — clickable popover trigger (#173). */
@@ -583,12 +497,11 @@
 		gap: 6px;
 		padding: 2px 8px 2px 4px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		font-family: var(--ui-font);
 		font-size: 11px;
 		color: var(--text-secondary);
 		background: var(--surface-base);
-		letter-spacing: 0.02em;
 		white-space: nowrap;
 		cursor: pointer;
 		-webkit-app-region: no-drag;
@@ -621,14 +534,13 @@
 		min-width: 22px;
 		height: 16px;
 		padding: 0 5px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--accent-muted);
 		color: var(--accent);
-		font-family: var(--editor-font-en), var(--ui-font);
-		font-size: 9.5px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 	}
 
 	.episode-label[aria-expanded='true'] .ep-badge-mini {
@@ -656,7 +568,7 @@
 		padding: 4px;
 		background: var(--surface-float);
 		border: 1px solid var(--border-medium);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		box-shadow:
 			0 12px 32px var(--shadow-heavy),
 			0 2px 8px var(--shadow-soft);
@@ -684,7 +596,7 @@
 		gap: 8px;
 		padding: 7px 8px;
 		border: none;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-secondary);
 		font-family: var(--ui-font);
@@ -713,14 +625,13 @@
 		min-width: 26px;
 		height: 18px;
 		padding: 0 6px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-elevated);
 		color: var(--text-muted);
-		font-family: var(--editor-font-en), var(--ui-font);
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 	}
 
 	.ep-pop-row.active .ep-pop-badge {
@@ -754,7 +665,7 @@
 		gap: 8px;
 		padding: 7px 8px;
 		border: none;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--accent);
 		font-family: var(--ui-font);
@@ -782,7 +693,6 @@
 		gap: 4px;
 		font-size: 11px;
 		color: var(--accent-warm);
-		letter-spacing: 0.02em;
 		opacity: 0;
 		transform: translateY(-2px);
 		transition:
@@ -821,7 +731,7 @@
 		align-items: center;
 		gap: 2px;
 		background: transparent;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		padding: 2px;
 		border: 1px solid var(--border-subtle);
 		-webkit-app-region: no-drag;
@@ -832,16 +742,13 @@
 		align-items: center;
 		gap: 6px;
 		padding: 3px 10px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: none;
 		background: transparent;
 		color: var(--text-muted);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 500;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
 			background 100ms,
@@ -882,26 +789,18 @@
 	.btn-ghost {
 		height: 26px;
 		padding: 0 14px;
-		border-radius: 5px;
-		border: 1px solid var(--accent);
-		background: var(--accent-muted);
-		color: var(--accent);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-medium);
+		background: transparent;
+		color: var(--text-primary);
 		font-size: 12px;
 		font-weight: 600;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
+		transition: background 120ms ease;
 	}
 	.btn-ghost:hover {
-		background: var(--accent);
-		color: var(--text-on-accent);
-		border-color: var(--accent);
+		background: var(--surface-hover);
 	}
 	.btn-ghost:active {
 		filter: brightness(0.96);
@@ -911,24 +810,21 @@
 	.btn-primary {
 		height: 26px;
 		padding: 0 14px;
-		border-radius: 5px;
-		border: 1px solid var(--accent);
-		background: var(--accent);
-		color: var(--text-on-accent);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--primary);
+		background: var(--primary);
+		color: var(--text-on-primary);
 		font-size: 12px;
 		font-weight: 600;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
 			background 120ms ease,
 			border-color 120ms ease;
 	}
 	.btn-primary:hover {
-		background: var(--accent-hover);
-		border-color: var(--accent-hover);
+		background: var(--primary-hover);
+		border-color: var(--primary-hover);
 	}
 
 	/* ─── Icon button (sidebar toggle, metadata, etc.) ─── */
@@ -936,15 +832,12 @@
 		position: relative;
 		height: 26px;
 		padding: 0 6px;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		border: none;
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 11px;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
 			background 120ms ease,
@@ -965,9 +858,6 @@
 		color: var(--text-primary);
 	}
 
-	/* Incomplete-metadata nudge — small accent-warm dot in the corner of
-     the meta button when the cover sheet has no title yet. Mirrors the
-     dirty-indicator pattern (amber dot) but drives a different signal. */
 	.incomplete-dot {
 		position: absolute;
 		top: 4px;
@@ -975,7 +865,7 @@
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
-		background: var(--accent-warm, var(--dirty));
+		background: var(--accent-warm);
 		box-shadow: 0 0 0 2px var(--surface-elevated);
 	}
 

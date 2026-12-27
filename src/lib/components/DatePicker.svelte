@@ -496,11 +496,11 @@
 		align-items: center;
 		gap: 8px;
 		padding: 9px 11px;
-		font-size: 12.5px;
+		font-size: 13px;
 		color: var(--text-primary);
 		background: var(--surface-base);
 		border: 1px solid var(--border-medium);
-		border-radius: 7px;
+		border-radius: var(--radius);
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
@@ -514,8 +514,8 @@
      text still breathe at the smaller height. */
 	.dp-trigger.compact {
 		padding: 6px 9px;
-		font-size: 11.5px;
-		border-radius: 5px;
+		font-size: 12px;
+		border-radius: var(--radius-sm);
 		min-height: 32px;
 	}
 
@@ -585,7 +585,7 @@
 		padding: 12px;
 		background: var(--surface-float);
 		border: 1px solid var(--border-medium);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		box-shadow:
 			0 12px 32px var(--shadow-heavy),
 			0 2px 8px var(--shadow-soft);
@@ -629,10 +629,9 @@
 	.dp-month {
 		flex: 1;
 		text-align: center;
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		color: var(--text-primary);
-		letter-spacing: 0.02em;
 	}
 
 	.dp-nav {
@@ -642,7 +641,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		cursor: pointer;
@@ -665,10 +664,8 @@
 
 	.dp-wd {
 		text-align: center;
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -684,11 +681,11 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-secondary);
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 		transition:
@@ -748,7 +745,7 @@
 	.dp-pill {
 		height: 24px;
 		padding: 0 10px;
-		border-radius: 12px;
+		border-radius: var(--radius-lg);
 		border: 1px solid var(--border-medium);
 		background: transparent;
 		color: var(--text-secondary);

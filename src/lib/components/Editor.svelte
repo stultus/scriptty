@@ -161,12 +161,12 @@
 		findReplaceMode = $bindable<'find' | 'replace'>('find'),
 		showAnnotations = true,
 		isActive = true
-	} = $props<{
+	}: {
 		findReplaceOpen: boolean;
 		findReplaceMode: 'find' | 'replace';
 		showAnnotations?: boolean;
 		isActive?: boolean;
-	}>();
+	} = $props();
 
 	// Recalculate spacers when the editor becomes visible again
 	// (e.g. switching from Cards/Story back to Writing view)
@@ -840,8 +840,7 @@
 												)}
 											onfocusout={() => {
 												if (editingSceneIndex === slot.sceneOrder) editingSceneIndex = -1;
-											}}
-										></textarea>
+											}}></textarea>
 									</div>
 									<div class="ann-field">
 										<span class="ann-label">Notes</span>
@@ -858,8 +857,7 @@
 												)}
 											onfocusout={() => {
 												if (editingSceneIndex === slot.sceneOrder) editingSceneIndex = -1;
-											}}
-										></textarea>
+											}}></textarea>
 									</div>
 								{/if}
 							</div>

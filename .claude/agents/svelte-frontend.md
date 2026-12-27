@@ -13,7 +13,7 @@ and `static/`. You never touch files in `src-tauri/` (the Rust backend).
 - Svelte stores for app state (`src/lib/stores/`)
 - SvelteKit routes (`src/routes/`)
 - Static assets including fonts (`static/fonts/`)
-- `package.json`, `vite.config.ts`, `svelte.config.js`
+- `package.json`, `vite.config.ts`
 - CSS and styling
 
 ## Svelte Version

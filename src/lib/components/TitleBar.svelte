@@ -8,7 +8,7 @@
 		onShowExport,
 		onShowMetadata,
 		onShowStatistics
-	} = $props<{
+	}: {
 		onToggleSidebar?: () => void;
 		activeView?: 'writing' | 'cards' | 'story';
 		onViewChange?: (view: 'writing' | 'cards' | 'story') => void;
@@ -17,7 +17,7 @@
 		onShowMetadata?: () => void;
 		/** Open the script statistics panel (page count, characters, locations). */
 		onShowStatistics?: () => void;
-	}>();
+	} = $props();
 
 	/** "Untitled" state — a brand-new doc with no title yet. The metadata
 	 *  button gets a small accent dot to nudge the writer to fill in the

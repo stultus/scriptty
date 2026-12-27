@@ -9,11 +9,11 @@
 		open = $bindable(false),
 		kind = 'series' as ProjectKind,
 		onConfirm
-	} = $props<{
+	}: {
 		open: boolean;
 		kind?: ProjectKind;
 		onConfirm: (title: string) => void | Promise<void>;
-	}>();
+	} = $props();
 
 	// Per-kind copy table — keeps the markup below clean and makes it
 	// obvious where to add a new project type.

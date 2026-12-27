@@ -2,10 +2,13 @@
 	import { focusTrap } from '$lib/actions/focusTrap';
 	import { parsePastedScript } from '$lib/editor/parsePastedScript';
 
-	let { open = $bindable(false), onConfirm } = $props<{
+	let {
+		open = $bindable(false),
+		onConfirm
+	}: {
 		open: boolean;
 		onConfirm: (parsedContent: unknown) => void | Promise<void>;
-	}>();
+	} = $props();
 
 	let pasted = $state('');
 	let textareaEl = $state<HTMLTextAreaElement | null>(null);
@@ -115,8 +118,7 @@ JANE
 About what?
 
 CUT TO:`}
-					spellcheck="false"
-				></textarea>
+					spellcheck="false"></textarea>
 
 				<div class="preview" aria-label="Parsed preview">
 					{#if parsed && parsed.content.length > 0}

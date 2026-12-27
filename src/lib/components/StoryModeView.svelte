@@ -219,8 +219,7 @@
 								onkeydown={(e: KeyboardEvent) => handleKeydown(e, tab.id)}
 								onfocus={(e: FocusEvent) => {
 									activeTextarea = e.target as HTMLTextAreaElement;
-								}}
-							></textarea>
+								}}></textarea>
 						</div>
 					{/if}
 				{/each}

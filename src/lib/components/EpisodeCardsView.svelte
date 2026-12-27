@@ -337,8 +337,7 @@
 						class="ep-textarea"
 						placeholder="A line or two about what this episode is about..."
 						value={idea}
-						oninput={(e) => updateIdea(index, (e.target as HTMLTextAreaElement).value)}
-					></textarea>
+						oninput={(e) => updateIdea(index, (e.target as HTMLTextAreaElement).value)}></textarea>
 
 					<!-- Scene peek (#152) — first three scene headings so the writer
              can scan progress without drilling in. Empty episodes show a

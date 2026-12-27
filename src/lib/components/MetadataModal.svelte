@@ -5,7 +5,7 @@
 	import DatePicker from './DatePicker.svelte';
 
 	// Props using Svelte 5 $props rune
-	let { open = $bindable(false) } = $props<{ open: boolean }>();
+	let { open = $bindable(false) }: { open: boolean } = $props();
 
 	// Local form state — initialized from document meta when modal opens
 	let title = $state('');
@@ -273,8 +273,7 @@
 								id="meta-contact"
 								rows="2"
 								bind:value={contact}
-								placeholder="Bottom-left of the title page"
-							></textarea>
+								placeholder="Bottom-left of the title page"></textarea>
 						</div>
 
 						<div class="field-row">
@@ -314,8 +313,7 @@
 								id="meta-footnote"
 								rows="2"
 								bind:value={footnote}
-								placeholder="Confidentiality line, 'based on...', dedication"
-							></textarea>
+								placeholder="Confidentiality line, 'based on...', dedication"></textarea>
 						</div>
 					</div>
 				</section>

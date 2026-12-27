@@ -11,7 +11,7 @@
 		placeholder = 'Pick a date',
 		onChange,
 		compact = false
-	} = $props<{
+	}: {
 		value: string;
 		placeholder?: string;
 		/** Optional callback fired when the value changes — useful when the
@@ -22,7 +22,7 @@
 		 *  the scene-card production area where the trigger sits next to
 		 *  short bordered inputs and needs to match. */
 		compact?: boolean;
-	}>();
+	} = $props();
 
 	let open = $state(false);
 	let triggerEl = $state<HTMLButtonElement | null>(null);

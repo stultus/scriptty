@@ -394,6 +394,8 @@ const handleBackspace: Command = (state) => {
  * Transitions are rare, so they get a dedicated shortcut rather than a Tab cycle slot.
  */
 const handleModT: Command = (state, dispatch) => {
+	// The first block must stay a scene heading (see convertCurrentBlockTo)
+	if (state.selection.$from.index(0) === 0) return true;
 	if (dispatch) {
 		const $from = state.selection.$from;
 		const pos = $from.before();
@@ -417,6 +419,9 @@ export function convertCurrentBlockTo(typeName: keyof typeof screenplaySchema.no
 		// Skip the work (but still consume the keystroke) when already that type
 		const currentTypeName = currentNodeTypeName(state);
 		if (currentTypeName === typeName) return true;
+		// A script always starts with a scene heading, so its first block cannot
+		// change type. Trying to would throw.
+		if (state.selection.$from.index(0) === 0) return true;
 		if (dispatch) {
 			const pos = state.selection.$from.before();
 			let tr = state.tr.setNodeMarkup(pos, target);

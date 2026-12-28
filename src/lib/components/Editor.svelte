@@ -527,6 +527,7 @@
 			transition: 'TRANSITION'
 		};
 		editorStore.currentElement = displayNames[nodeName] ?? nodeName.toUpperCase();
+		editorStore.currentElementType = nodeName;
 
 		// Update which inline marks are active at the current cursor/selection.
 		// `storedMarks` are marks that will be applied to the next typed character

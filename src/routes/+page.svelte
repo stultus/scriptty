@@ -145,8 +145,8 @@
 			return;
 		}
 		const view = editorStore.view;
-		if (view && activeView === 'writing')
-			(name === 'undo' ? undo : redo)(view.state, view.dispatch);
+		// Cards show the script too, and scenes can be moved there
+		if (view && activeView !== 'story') (name === 'undo' ? undo : redo)(view.state, view.dispatch);
 	}
 
 	/** Bold, italic and underline from the menu */
@@ -162,9 +162,14 @@
 		showAbout = showHelp = showImportWizard = showFilmDialog = showSeriesDialog = false;
 	}
 
+	/** True while the title page window holds typing that is not saved yet. The
+	 *  menu bar must not throw that away. */
+	let titlePageUnsaved = $state(false);
+
 	/** Open a window from the menu bar, in place of one that is already open */
 	function openWindow(open: () => void, needsScript = false) {
 		if (needsScript && !documentStore.document) return;
+		if (titlePageUnsaved) return;
 		closeWindows();
 		open();
 	}
@@ -222,7 +227,7 @@
 
 	/** Close the script and go back to the welcome screen */
 	async function closeScript() {
-		if (!documentStore.document) return;
+		if (!documentStore.document || titlePageUnsaved) return;
 		if (!(await documentStore.closeDocument())) return;
 		// Windows about the closed script go with it, and the next one starts fresh
 		closeWindows();
@@ -1081,7 +1086,7 @@
 />
 <!-- MetadataModal renders last so it stacks above ExportModal when the
      "Edit metadata" link inside the export flow opens it. -->
-<MetadataModal bind:open={showMetadata} />
+<MetadataModal bind:open={showMetadata} bind:unsaved={titlePageUnsaved} />
 <CommandPalette bind:open={showCommandPalette} {commands} />
 <UpdateToast />
 <ImportSummaryToast

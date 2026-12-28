@@ -24,7 +24,10 @@
 		type TitleArt
 	} from '$lib/titleArt';
 
-	let { open = $bindable(false) }: { open: boolean } = $props();
+	let {
+		open = $bindable(false),
+		unsaved = $bindable(false)
+	}: { open: boolean; unsaved?: boolean } = $props();
 
 	const BLANK: TitlePageWords = {
 		title: '',
@@ -52,6 +55,10 @@
 	let isSeries = $derived(documentStore.isSeries);
 	let episodeCount = $derived(documentStore.document?.series?.episodes.length ?? 0);
 	let changed = $derived(JSON.stringify([words, art, episodeTitle, everyEpisode]) !== before);
+	// Lets the page keep this window open while it holds something not saved
+	$effect(() => {
+		unsaved = open && changed;
+	});
 	let samePerson = $derived(
 		words.author.trim() !== '' &&
 			words.author.trim().toLowerCase() === words.director.trim().toLowerCase()
@@ -123,7 +130,7 @@
 				...words,
 				title: words.title.trim(),
 				tagline: words.tagline.trim(),
-				draft_number: Math.max(1, Math.floor(words.draft_number || 1)),
+				draft_number: Math.min(9999, Math.max(1, Math.floor(words.draft_number || 1))),
 				registration_number: words.registration_number.trim(),
 				footnote: words.footnote.trim(),
 				title_art: { ...art }

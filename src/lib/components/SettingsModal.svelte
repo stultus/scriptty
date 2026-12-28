@@ -18,21 +18,27 @@
 
 	const inputManager = InputModeManager.getInstance();
 
-	// We sync local state when the modal opens, just in case
-	// it was changed via keyboard shortcuts (like Ctrl+Space).
 	let currentMode = $state<'ENGLISH' | 'MALAYALAM'>(
 		inputManager.isMalayalam ? 'MALAYALAM' : 'ENGLISH'
 	);
 	let currentScheme = $state<'inscript1' | 'inscript2' | 'mozhi'>(inputManager.scheme);
 
+	// The menu and Ctrl+Space can change these while the window is open
 	$effect(() => {
-		if (open) {
+		const read = () => {
 			currentMode = inputManager.isMalayalam ? 'MALAYALAM' : 'ENGLISH';
 			currentScheme = inputManager.scheme;
-		}
+		};
+		read();
+		return inputManager.subscribe(read);
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
+		if (event.ctrlKey && event.code === 'Space') {
+			event.preventDefault();
+			inputManager.toggle();
+			return;
+		}
 		if (event.key === 'Escape') {
 			open = false;
 		}
@@ -87,6 +93,7 @@
 		if (settings && number >= 1 && number <= 9999) {
 			settings.scene_number_start = number;
 			documentStore.markDirty();
+			documentStore.refreshLists();
 		}
 	}
 	function toggleCast() {

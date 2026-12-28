@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardsAfter } from '$lib/editor/sceneCardsStep';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { EditorState, Plugin, PluginKey } from 'prosemirror-state';
@@ -634,6 +635,8 @@
 				// Sync document changes to the store — setContent() does not
 				// increment loadTrigger, so the $effect won't re-trigger
 				if (tr.docChanged) {
+					const cards = cardsAfter(tr, documentStore.activeSceneCards);
+					if (cards) documentStore.setActiveSceneCards(cards);
 					documentStore.setContent(newState.doc.toJSON());
 					documentStore.markDirty();
 					scheduleAnnotationUpdate();

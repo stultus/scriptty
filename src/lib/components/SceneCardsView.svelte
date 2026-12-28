@@ -2,6 +2,8 @@
 	import { describePages, describeScenePages, pagesFor, pagesForNode } from '$lib/screenplayLength';
 	import { Fragment, type Node as PMNode } from 'prosemirror-model';
 	import { tick, untrack } from 'svelte';
+	import { SceneKeys } from '$lib/sceneKeys';
+	import { withCards } from '$lib/editor/sceneCardsStep';
 	import { moveScene, moveStep } from '$lib/editor/moveScene';
 	import { duration, scrollBehavior } from '$lib/motion';
 	import { flip } from 'svelte/animate';
@@ -159,12 +161,8 @@
 		scheduledDate: string;
 		/** Free-text grouping tag for shoot planning (#124). */
 		locationGroup: string;
-		/**
-		 * Stable identity for {#each}/animate:flip. Derived from the heading text
-		 * plus an occurrence counter so duplicate headings still get unique keys.
-		 * Must NOT depend on sceneNumber or sceneOrder — those change on reorder,
-		 * which would break FLIP tracking and skip the rearrangement animation.
-		 */
+		/** Stays with the scene when it moves or is renamed, so its card slides to
+		 *  the new place and keeps the cursor. */
 		key: string;
 	}
 
@@ -233,6 +231,8 @@
 		return untrack(() => computeCards());
 	});
 
+	const sceneKeys = new SceneKeys();
+
 	function computeCards(): SceneCardData[] {
 		const doc = documentStore.document;
 		if (!doc) return [];
@@ -251,7 +251,7 @@
 		};
 		if (!content.content) return [];
 
-		const result: Omit<SceneCardData, 'meta'>[] = [];
+		const result: Omit<SceneCardData, 'meta' | 'key'>[] = [];
 		const startNum = documentStore.activeSettings?.scene_number_start ?? 1;
 		let sceneNumber = startNum - 1;
 		let sceneOrder = -1; // 0-based scene index for scene_cards lookup
@@ -261,15 +261,9 @@
 		let currentHeading = '';
 		let currentContentIndex = -1;
 
-		// Track occurrence counter per heading so duplicate headings still get
-		// unique, position-independent keys (e.g. "INT. KITCHEN#0", "INT. KITCHEN#1").
-		const headingCounts: Record<string, number> = {};
-
 		function pushCurrentScene() {
 			if (sceneNumber < startNum) return;
 			const storedCard = sceneCards.find((c) => c.scene_index === sceneOrder);
-			const occurrence = headingCounts[currentHeading] ?? 0;
-			headingCounts[currentHeading] = occurrence + 1;
 			result.push({
 				sceneNumber,
 				sceneOrder,
@@ -281,8 +275,7 @@
 				shootNotes: storedCard?.shoot_notes ?? '',
 				extraCharacters: storedCard?.extra_characters ?? '',
 				scheduledDate: storedCard?.scheduled_date ?? '',
-				locationGroup: storedCard?.location_group ?? '',
-				key: `${currentHeading}#${occurrence}`
+				locationGroup: storedCard?.location_group ?? ''
 			});
 		}
 
@@ -312,8 +305,10 @@
 		}
 
 		pushCurrentScene();
-		const metas = parseSceneMetas(result.map((card) => card.heading));
-		return result.map((card, i) => ({ ...card, meta: metas[i] }));
+		const headings = result.map((card) => card.heading);
+		const metas = parseSceneMetas(headings);
+		const keys = sceneKeys.for(headings);
+		return result.map((card, i) => ({ ...card, meta: metas[i], key: keys[i] }));
 	}
 
 	let totalPages = $derived(cards.reduce((sum, card) => sum + card.pages, 0));
@@ -576,32 +571,13 @@
 		}
 		const fragment = Fragment.from(sceneNodes);
 
+		// The copy keeps the notes but not the shoot date: two scenes should not
+		// share a day unless the writer says so.
+		const source = documentStore.activeSceneCards.find((c) => c.scene_index === sceneOrder);
+		const card = source ? { ...source, scene_index: sceneOrder + 1, scheduled_date: '' } : null;
 		const tr = view.state.tr.insert(endPos, fragment);
 		tr.scrollIntoView();
-		view.dispatch(tr);
-		documentStore.setContent(view.state.doc.toJSON());
-
-		// scene_cards: shift indices > source up by 1 so the slots for the
-		// new duplicate fit, then push a copy of the source card at
-		// sourceIndex + 1.
-		const cards = documentStore.activeSceneCards;
-		const source = cards.find((c) => c.scene_index === sceneOrder);
-		for (const c of cards) {
-			if (c.scene_index > sceneOrder) c.scene_index += 1;
-		}
-		if (source) {
-			cards.push({
-				...source,
-				scene_index: sceneOrder + 1,
-				// Reset shoot scheduling on the duplicate — same heading +
-				// description make sense to clone, but two scenes shouldn't
-				// share a shoot date by default (writer almost certainly wants
-				// to re-schedule).
-				scheduled_date: ''
-			});
-		}
-
-		documentStore.markDirty();
+		view.dispatch(withCards(tr, { kind: 'insert', at: sceneOrder + 1, card }));
 	}
 
 	// ─── Inline scene-heading edit ──────────────────────────────────────
@@ -704,10 +680,12 @@
 
 		let ok: boolean;
 		try {
-			ok = await confirm(
-				`Delete scene ${sceneNumber} and its contents? This cannot be undone from the cards view.`,
-				{ title: 'Delete scene', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Cancel' }
-			);
+			ok = await confirm(`Delete scene ${sceneNumber} and its contents?`, {
+				title: 'Delete scene',
+				kind: 'warning',
+				okLabel: 'Delete',
+				cancelLabel: 'Cancel'
+			});
 		} catch (err) {
 			// Surface permission / plugin errors instead of silently dropping the click.
 			console.error('Delete confirmation dialog failed', err);
@@ -731,8 +709,11 @@
 		const endPos =
 			sceneOrder + 1 < sceneBounds.length ? sceneBounds[sceneOrder + 1].offset : doc.content.size;
 
+		const gone = documentStore.activeSceneCards.find((c) => c.scene_index === sceneOrder);
 		const tr = view.state.tr.delete(startPos, endPos);
-		view.dispatch(tr);
+		view.dispatch(
+			withCards(tr, { kind: 'remove', at: sceneOrder, card: gone ? { ...gone } : null })
+		);
 
 		// If the doc is now empty (scene_heading was the only block), ProseMirror
 		// enforces the `block+` rule on `doc` — we leave it as-is; next transaction
@@ -742,18 +723,6 @@
 			const fillTr = view.state.tr.insert(0, screenplaySchema.node('scene_heading'));
 			view.dispatch(fillTr);
 		}
-
-		// Remap scene_cards indices: drop the deleted one, shift later ones up
-		if (documentStore.document) {
-			documentStore.setActiveSceneCards(
-				documentStore.activeSceneCards
-					.filter((c) => c.scene_index !== sceneOrder)
-					.map((c) => (c.scene_index > sceneOrder ? { ...c, scene_index: c.scene_index - 1 } : c))
-			);
-		}
-
-		documentStore.setContent(view.state.doc.toJSON());
-		documentStore.markDirty();
 	}
 </script>
 
@@ -799,8 +768,9 @@
 								seriesTotals.pages
 							)}{/if}
 					{:else}
-						{#if heroIsSeriesScenes}Episode {documentStore.activeEpisode?.number ?? 1},
-						{/if}{cards.length}
+						{heroIsSeriesScenes
+							? `Episode ${documentStore.activeEpisode?.number ?? 1}, `
+							: ''}{cards.length}
 						{cards.length === 1 ? 'scene' : 'scenes'}, {describePages(totalPages)}
 					{/if}
 				</p>
@@ -931,7 +901,10 @@
 									class="card-heading-input"
 									bind:value={headingDraft}
 									onblur={() => commitHeadingEdit(ordinal)}
-									onkeydown={(e) => handleHeadingKeydown(e, ordinal)}
+									onkeydown={(e) => {
+										typeMalayalam(e);
+										handleHeadingKeydown(e, ordinal);
+									}}
 									placeholder="INT. LOCATION - TIME"
 									aria-label="Scene heading"
 									autofocus

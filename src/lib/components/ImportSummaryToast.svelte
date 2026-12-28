@@ -212,8 +212,8 @@
 		background: var(--primary);
 		color: var(--text-on-primary);
 		transition:
-			background-color var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background-color var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.import-actions .primary:hover {

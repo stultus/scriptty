@@ -5,6 +5,7 @@ import { InputModeManager } from './InputModeManager';
 const BREAKS = new Set([
 	'Space',
 	'Enter',
+	'Tab',
 	'Backspace',
 	'Delete',
 	'ArrowLeft',
@@ -35,7 +36,7 @@ export function typeMalayalam(event: KeyboardEvent) {
 
 	event.preventDefault();
 	const box = event.target as HTMLInputElement | HTMLTextAreaElement;
-	const start = (box.selectionStart ?? box.value.length) - result.deleteBack;
+	const start = Math.max(0, (box.selectionStart ?? box.value.length) - result.deleteBack);
 	const end = box.selectionEnd ?? box.value.length;
 	box.value = box.value.substring(0, start) + result.text + box.value.substring(end);
 	box.setSelectionRange(start + result.text.length, start + result.text.length);

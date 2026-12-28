@@ -71,6 +71,8 @@
 
 	.left-panel.open {
 		visibility: visible;
+		/* Visible at once: a hidden panel cannot take the keyboard */
+		transition: transform var(--motion-slow) cubic-bezier(0.4, 0, 0.2, 1);
 		box-shadow: 4px 0 24px var(--shadow-medium);
 		transform: translateX(0);
 	}

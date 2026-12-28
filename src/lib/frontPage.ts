@@ -124,7 +124,10 @@ export function printedDate(raw: string): string {
 	const date = raw.trim();
 	const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
 	if (!parts) return date;
-	return new Date(+parts[1], +parts[2] - 1, +parts[3]).toLocaleDateString('en-GB', {
+	const day = new Date(+parts[1], +parts[2] - 1, +parts[3]);
+	// A day that does not exist (31 June) prints as it was typed
+	if (day.getMonth() !== +parts[2] - 1 || day.getDate() !== +parts[3]) return date;
+	return day.toLocaleDateString('en-GB', {
 		day: 'numeric',
 		month: 'long',
 		year: 'numeric'

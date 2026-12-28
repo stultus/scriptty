@@ -149,6 +149,11 @@
 		listEl?.querySelectorAll<HTMLElement>('.episode-label')[to]?.focus();
 	}
 
+	async function focusEpisode(index: number) {
+		await tick();
+		listEl?.querySelectorAll<HTMLElement>('.episode-label')[index]?.focus();
+	}
+
 	function toggleExpanded(id: string) {
 		expanded[id] = !expanded[id];
 	}
@@ -183,12 +188,15 @@
 	}
 
 	function handleRenameKeydown(event: KeyboardEvent) {
+		const index = editingIndex;
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			commitRename();
+			focusEpisode(index);
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			cancelRename();
+			focusEpisode(index);
 		}
 	}
 
@@ -206,6 +214,8 @@
 	}
 
 	function commitSeriesRename() {
+		// Escape has already closed the box; closing it also takes its focus
+		if (!editingSeries) return;
 		const trimmed = seriesDraft.trim() || 'Untitled Series';
 		documentStore.renameSeries(trimmed);
 		editingSeries = false;

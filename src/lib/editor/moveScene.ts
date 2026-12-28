@@ -1,6 +1,7 @@
 // Moves a whole scene to another place in the script. Used by the sidebar and
 // the Cards view, for dragging and for the keyboard.
 import { Fragment, type Node as PMNode } from 'prosemirror-model';
+import { withCards } from './sceneCardsStep';
 import { announcer } from '$lib/stores/announcer.svelte';
 import { documentStore } from '$lib/stores/documentStore.svelte';
 import { editorStore } from '$lib/stores/editorStore.svelte';
@@ -38,16 +39,7 @@ export function moveScene(from: number, to: number): boolean {
 		tr.delete(start, end);
 		tr.insert(target - (end - start), scene);
 	}
-	view.dispatch(tr);
-
-	// Scene cards point at scenes by place, so every place in between shifts
-	for (const card of documentStore.activeSceneCards) {
-		const at = card.scene_index;
-		if (at === from) card.scene_index = to;
-		else if (at > from && at <= to) card.scene_index--;
-		else if (at >= to && at < from) card.scene_index++;
-	}
-	documentStore.markDirty();
+	view.dispatch(withCards(tr, { kind: 'move', from, to }));
 	documentStore.refreshLists();
 
 	const first = documentStore.activeSettings?.scene_number_start ?? 1;

@@ -508,8 +508,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			border-color var(--motion-fast, var(--motion-fast)) ease,
-			background var(--motion-fast, var(--motion-fast)) ease;
+			border-color var(--motion-fast) ease,
+			background var(--motion-fast) ease;
 	}
 
 	/* Compact variant — used by the scene-card production area where
@@ -568,8 +568,8 @@
 		line-height: 1;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-clear:hover {
@@ -650,8 +650,8 @@
 		color: var(--text-muted);
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-nav:hover {
@@ -693,8 +693,8 @@
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-cell:hover {
@@ -757,8 +757,8 @@
 		font-size: 11px;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-pill:hover {

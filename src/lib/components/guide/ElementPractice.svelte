@@ -48,11 +48,13 @@
 		lines = [...before, { id: current.id + 1, type, text: WORDS[type][used % WORDS[type].length] }];
 	}
 
+	let practice = $state<HTMLElement | null>(null);
+
 	function handleKey(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			// Leave the box, not the guide
 			event.stopPropagation();
-			(event.currentTarget as HTMLElement).blur();
+			practice?.querySelector<HTMLElement>('.choices button:not(:disabled)')?.focus();
 			return;
 		}
 		if ((event.key !== 'Enter' && event.key !== 'Tab') || event.shiftKey) return;
@@ -63,7 +65,7 @@
 	}
 </script>
 
-<div class="practice">
+<div class="practice" bind:this={practice}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div

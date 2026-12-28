@@ -12,6 +12,27 @@
 	}
 	let { scenes, onpick }: { scenes: StripScene[]; onpick: (index: number) => void } = $props();
 
+	// One stop for Tab, then the arrow keys, however many scenes there are
+	let ribbon = $state<HTMLElement | null>(null);
+	let stop = $state(0);
+	let tabStop = $derived(Math.min(stop, scenes.length - 1));
+	function handleKey(event: KeyboardEvent) {
+		if (event.altKey || event.metaKey || event.ctrlKey) return;
+		const last = scenes.length - 1;
+		let to: number;
+		if (event.key === 'ArrowRight') to = Math.min(tabStop + 1, last);
+		else if (event.key === 'ArrowLeft') to = Math.max(tabStop - 1, 0);
+		else if (event.key === 'Home') to = 0;
+		else if (event.key === 'End') to = last;
+		else return;
+		event.preventDefault();
+		stop = to;
+		ribbon?.querySelectorAll<HTMLElement>('.segment')[to]?.focus();
+	}
+
+	// Many thin scenes need the gaps between them for themselves
+	let dense = $derived(scenes.length > 120);
+
 	const LIGHTS = [
 		['dawn', 'Dawn'],
 		['day', 'Day'],
@@ -29,13 +50,23 @@
 
 {#if scenes.length > 1}
 	<div class="strip">
-		<div class="ribbon">
+		<div
+			class="ribbon"
+			class:dense
+			bind:this={ribbon}
+			role="toolbar"
+			tabindex="-1"
+			aria-label="Scenes by time of day"
+			onkeydown={handleKey}
+		>
 			{#each scenes as scene, i (scene.key)}
 				<button
 					type="button"
 					class="segment"
 					data-light={scene.light ?? 'none'}
-					style:flex-grow={scene.pages}
+					style:flex-grow={Math.max(1, scene.pages * 1000)}
+					tabindex={i === tabStop ? 0 : -1}
+					onfocus={() => (stop = i)}
 					title="{scene.number}. {scene.label}"
 					aria-label="Go to scene {scene.number}, {scene.label}"
 					onclick={() => onpick(i)}
@@ -64,10 +95,18 @@
 	.segment {
 		flex: 1 1 0;
 		min-width: 3px;
+		padding: 0;
 		border: none;
 		border-radius: 3px;
 		cursor: pointer;
 		transition: transform var(--motion-fast) ease;
+	}
+	.dense {
+		gap: 0;
+	}
+	.dense .segment {
+		min-width: 0;
+		border-radius: 0;
 	}
 	.segment:first-child {
 		border-radius: 9px 3px 3px 9px;

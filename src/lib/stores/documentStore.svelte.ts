@@ -30,8 +30,8 @@ export interface ScreenplayMeta {
 	 *  keys) preserved verbatim for round-trip. Empty/absent on documents
 	 *  that never went through Fountain import. (#185 / #184) */
 	extra?: Record<string, string>;
-	/** Drawing on the title page. `svg` is only filled in for a PDF export and
-	 *  never saved. Missing when the writer has not chosen one. */
+	/** How the front page looks. Missing in scripts from before it could be
+	 *  chosen; those get a look from their title. */
 	title_art?: TitleArt | null;
 	/** The finished front page. Goes along with a PDF export, never saved. */
 	front_page?: FrontPage | null;
@@ -53,6 +53,11 @@ export interface ScreenplayStory {
 	synopsis: string;
 	treatment: string;
 	narrative: string;
+}
+
+/** The CSS name of a font setting */
+export function fontFamilyOf(font: string): string {
+	return font === 'noto-sans-malayalam' ? 'Noto Sans Malayalam' : 'Manjari';
 }
 
 export interface SceneCard {
@@ -597,11 +602,14 @@ class DocumentStore {
 	/** Save the current document. If path is provided, save there; otherwise use currentPath. */
 	async saveDocument(path?: string): Promise<void> {
 		const savePath = path ?? this.currentPath;
-		if (!savePath || !this.document) return;
+		const saving = this.document;
+		if (!savePath || !saving) return;
 
 		this.isSaving = true;
 		try {
-			await invoke('save_screenplay', { path: savePath, document: this.document });
+			await invoke('save_screenplay', { path: savePath, document: saving });
+			// Another script may have been opened while this one was written
+			if (this.document !== saving) return;
 			this.currentPath = savePath;
 			this.isDirty = false;
 			this.lastSavedAt = Date.now();
@@ -923,7 +931,7 @@ class DocumentStore {
 
 	/** The name of that font in CSS, and in the PDF */
 	get currentFontFamily(): string {
-		return this.currentFont === 'noto-sans-malayalam' ? 'Noto Sans Malayalam' : 'Manjari';
+		return fontFamilyOf(this.currentFont);
 	}
 
 	/** Update the font setting and mark the document as dirty.
@@ -939,11 +947,13 @@ class DocumentStore {
 				ep.settings.font = font;
 			}
 		}
-		this.isDirty = true;
+		this.markDirty();
+		this.refreshLists();
 	}
 
 	/** Mark the document as having unsaved changes */
 	markDirty(): void {
+		if (!this.document) return;
 		this.isDirty = true;
 		this.#scheduleAutosave();
 	}

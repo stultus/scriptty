@@ -171,7 +171,7 @@ export const chapters: Chapter[] = [
 				art: 'paste',
 				more: [
 					'It looks for INT. and EXT., names in capitals, transitions ending in TO:, and text in brackets.',
-					'It also recognises character names written in Malayalam on a line of their own.'
+					'It also recognises character names written in Malayalam when a colon follows the name.'
 				]
 			}
 		]
@@ -186,7 +186,7 @@ export const chapters: Chapter[] = [
 				title: 'Switch with Ctrl and Space',
 				text: [
 					'Press {Ctrl+Space} to switch between English and Malayalam, even in the middle of a line.',
-					'The bottom bar shows **ENG** or **MAL**, so you always know which one is on.'
+					'The bottom bar shows **English** or **Malayalam**, so you always know which one is on.'
 				],
 				art: 'toggle',
 				more: [
@@ -214,7 +214,7 @@ export const chapters: Chapter[] = [
 				title: 'Choose your Malayalam font',
 				text: [
 					'Pick **Manjari** or **Noto Sans Malayalam** in Settings. The page, the cards and your PDF all follow it.',
-					'English in the script stays in Courier Prime, the standard for screenplays.'
+					'On screen, English in the script stays in Courier Prime, the standard for screenplays.'
 				],
 				art: 'fonts',
 				more: [
@@ -241,13 +241,13 @@ export const chapters: Chapter[] = [
 			{
 				title: 'Move around in the sidebar',
 				text: [
-					'{Cmd+\\} shows every scene. Click one to go to it, or type in the box to find it.',
+					'{Cmd+\\} shows every scene. Click one to go to it. In a film, you can also type in the box to find it.',
 					'To move a scene, drag it by its number, or press {Alt+↑} or {Alt+↓}. Everything in the scene moves along.'
 				],
 				art: 'sidebar',
 				more: [
 					'The drawings show what the heading says: inside or outside, and the time of day.',
-					'{Cmd+Z} undoes a move.',
+					'{Cmd+Z} undoes a move, and the notes on its card go back too.',
 					'{Cmd+Shift+O} shows the scenes before and after the current one, along the bottom.',
 					'If you share a film with other writers, Settings lets your part start at any scene number.'
 				]

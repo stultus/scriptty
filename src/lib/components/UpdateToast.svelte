@@ -112,8 +112,8 @@
 		cursor: pointer;
 		font-family: var(--ui-font);
 		transition:
-			background-color var(--motion-fast, var(--motion-fast)) ease,
-			color var(--motion-fast, var(--motion-fast)) ease;
+			background-color var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.update-actions .later {

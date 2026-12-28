@@ -12,6 +12,7 @@
 	import { writeFile } from '@tauri-apps/plugin-fs';
 	import {
 		documentStore,
+		fontFamilyOf,
 		type ScreenplayDocument,
 		type ScreenplayMeta
 	} from '$lib/stores/documentStore.svelte';
@@ -826,7 +827,7 @@
 						doc.meta,
 						doc.content,
 						doc.settings.font,
-						documentStore.currentFontFamily
+						fontFamilyOf(doc.settings.font)
 					)
 				: null;
 			const bytes = await invoke<number[]>('export_combined_pdf', {

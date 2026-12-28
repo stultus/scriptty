@@ -196,10 +196,6 @@
 </script>
 
 <div class="series-panel">
-	<!-- Series header — matches the eyebrow + title + count pattern used
-       by the Statistics / Export / Scene Navigator headers (#146). The
-       sticky positioning keeps the panel self-identifying as the
-       episode list scrolls. -->
 	<header class="series-header">
 		<div class="series-header-text">
 			<span class="series-eyebrow">Series</span>
@@ -404,10 +400,6 @@
 		font-family: var(--ui-font);
 	}
 
-	/* Sticky header — same pattern as SceneNavigator's nav-header
-     (eyebrow + identity + count + add button), so the sidebar's two
-     panel chromes (this and the SceneNavigator's nested one) speak
-     the same language. (#146) */
 	.series-header {
 		position: sticky;
 		top: 0;
@@ -428,15 +420,11 @@
 		gap: 4px;
 	}
 
-	/* Marker eyebrow above the series title — Courier in marker color,
-     matching the dept-marker vocabulary across the app. */
 	.series-eyebrow {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 9.5px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--marker-color);
+		color: var(--text-muted);
 	}
 
 	/* Title is interactive — click to rename. Hover reveals a small
@@ -450,7 +438,7 @@
 		margin-left: -4px;
 		background: transparent;
 		border: 1px solid transparent;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		font-size: 13px;
 		font-weight: 700;
 		color: var(--text-primary);
@@ -464,7 +452,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		letter-spacing: 0.01em;
 	}
 
 	.series-rename-glyph {
@@ -488,7 +475,7 @@
 		height: 24px;
 		background: var(--surface-float);
 		border: 1px solid var(--accent);
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		font-size: 13px;
 		font-weight: 700;
 		color: var(--text-primary);
@@ -507,9 +494,8 @@
 		border-radius: 9px;
 		background: var(--surface-elevated);
 		color: var(--text-muted);
-		font-size: 10px;
+		font-size: 11px;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 	}
 
 	.icon-btn {
@@ -522,7 +508,7 @@
 		margin-top: 14px;
 		background: transparent;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		color: var(--text-muted);
 		cursor: pointer;
 		transition:
@@ -548,9 +534,6 @@
 		margin-bottom: 1px;
 	}
 
-	/* Hairline separator above non-active rows — gives the rail typeset
-     rhythm. The active row gets its own background so it doesn't need
-     a separator above. (#149) */
 	.episode-li + .episode-li:not(.active) > .episode-row {
 		border-top: 1px solid var(--border-subtle);
 		margin-top: 0;
@@ -594,7 +577,7 @@
 		align-items: center;
 		gap: 2px;
 		padding: 2px 4px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		transition: background 120ms ease;
 	}
 
@@ -665,7 +648,7 @@
 		padding: 0 4px;
 		background: transparent;
 		border: none;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		color: var(--text-primary);
 		font-family: inherit;
 		font-size: 12px;
@@ -674,10 +657,6 @@
 		overflow: hidden;
 	}
 
-	/* Bilingual title — two stacked lines so neither half is the
-     truncation casualty. The primary half keeps full body weight; the
-     secondary line is smaller, muted, and italicised so it reads as a
-     subtitle. The row grows to ~38px to fit both lines. (#148) */
 	.episode-label.bilingual {
 		align-items: center;
 		height: auto;
@@ -695,14 +674,13 @@
 		min-width: 26px;
 		height: 18px;
 		padding: 0 6px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-elevated);
 		color: var(--text-muted);
-		font-family: var(--editor-font-en), var(--ui-font);
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 	}
 
 	.episode-li.active .episode-number {
@@ -732,10 +710,8 @@
 	}
 
 	.episode-title.secondary {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
-		font-style: italic;
-		letter-spacing: 0.01em;
 		line-height: 1.2;
 	}
 
@@ -751,7 +727,7 @@
 		height: 26px;
 		background: var(--surface-base);
 		border: 1px solid var(--accent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		color: var(--text-primary);
 		font-family: inherit;
 		font-size: 12px;
@@ -784,7 +760,7 @@
 		height: 20px;
 		background: transparent;
 		border: none;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		color: var(--text-muted);
 		cursor: pointer;
 		transition:

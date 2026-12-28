@@ -453,13 +453,10 @@
 		gap: 12px;
 		padding: 0 4px;
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--text-muted);
 	}
 
-	/* Pill toggle — same typeset style as the SceneCardsView hero
-     toggles. Off: outlined pill + hollow ring mark. On: accent-muted
-     pill + filled accent dot mark + accent label. */
 	.density-toggle {
 		position: relative;
 		display: inline-flex;
@@ -474,9 +471,8 @@
 		user-select: none;
 		cursor: pointer;
 		font-family: var(--ui-font);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.04em;
 		transition:
 			color var(--motion-fast, 100ms) ease,
 			border-color var(--motion-fast, 100ms) ease,
@@ -564,7 +560,7 @@
 		flex-direction: column;
 		background: var(--surface-float);
 		border: 1px solid var(--border-subtle);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		box-shadow: 0 1px 2px var(--shadow-soft);
 		overflow: hidden;
 		min-height: 180px;
@@ -642,14 +638,13 @@
 		min-width: 30px;
 		height: 26px;
 		padding: 0 8px;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: var(--accent-muted);
 		color: var(--accent);
-		font-family: var(--editor-font-en), var(--ui-font);
-		font-size: 12.5px;
+		font-family: var(--ui-font);
+		font-size: 13px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 		cursor: grab;
 		user-select: none;
 	}
@@ -663,16 +658,14 @@
 		min-width: 0;
 		background: transparent;
 		border: 1px solid transparent;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 4px 8px;
 		margin-left: -4px;
 		color: var(--text-primary);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 13.5px;
 		font-weight: 700;
 		text-align: left;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
 		cursor: text;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -685,7 +678,6 @@
 
 	.ep-title.untitled {
 		color: var(--text-muted);
-		font-style: italic;
 		font-weight: 500;
 		text-transform: none;
 	}
@@ -697,13 +689,11 @@
 		margin-left: -4px;
 		background: var(--surface-float);
 		border: 1px solid var(--accent);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		color: var(--text-primary);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
+		font-family: var(--ui-font);
 		font-size: 13.5px;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
 		outline: none;
 	}
 
@@ -727,7 +717,7 @@
 		width: 24px;
 		height: 24px;
 		border: none;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		cursor: pointer;
@@ -762,10 +752,8 @@
 	}
 
 	.ep-field-label {
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -776,10 +764,10 @@
 		padding: 8px 10px;
 		background: var(--surface-base);
 		border: 1px solid transparent;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		color: var(--text-primary);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		line-height: 1.5;
 		resize: vertical;
 		box-sizing: border-box;
@@ -796,15 +784,9 @@
 
 	.ep-textarea::placeholder {
 		color: var(--text-muted);
-		font-style: italic;
 	}
 
 	/* ─── Scene peek (#152) ─── */
-	/* Designed to read like a call-sheet: a slim ruled column of scene
-     headings, each row showing a Courier number flush-right against a
-     1px hairline gutter and the slugline laid out in the same monospace
-     as the editor. The footer ("+ N more scenes") sits below the list,
-     italic and de-weighted so it reads as meta rather than data. */
 	.ep-peek {
 		display: flex;
 		flex-direction: column;
@@ -816,7 +798,6 @@
 		margin: 0;
 		font-size: 11px;
 		color: var(--text-muted);
-		font-style: italic;
 		line-height: 1.4;
 	}
 
@@ -826,8 +807,6 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		/* Hairline divider between rows to give the list typeset rhythm
-       without visual noise. Each row also picks up a tiny hover lift. */
 		border-top: 1px solid var(--border-subtle);
 	}
 
@@ -839,15 +818,12 @@
 		padding: 5px 4px 5px 0;
 		border-bottom: 1px solid var(--border-subtle);
 		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-secondary);
 		line-height: 1.35;
 		transition: background var(--motion-fast, 100ms) ease;
 	}
 
-	/* Synthetic vertical hairline between number column and slugline —
-     subtle architectural cue, costs nothing, makes the list feel
-     deliberately typeset rather than generic. */
 	.ep-peek-row::before {
 		content: '';
 		grid-column: 2;
@@ -867,10 +843,9 @@
 	.ep-peek-num {
 		grid-column: 1;
 		color: var(--text-secondary);
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 		text-align: right;
 	}
 
@@ -879,17 +854,14 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		letter-spacing: 0.02em;
 	}
 
 	.ep-peek-more {
 		margin: 0;
 		padding-left: 36px;
 		font-family: var(--ui-font);
-		font-size: 10.5px;
-		font-style: italic;
+		font-size: 11px;
 		color: var(--text-secondary);
-		letter-spacing: 0.01em;
 	}
 
 	/* ─── Footer ─── */
@@ -927,10 +899,8 @@
 		border: 1px solid transparent;
 		border-radius: 11px;
 		font-family: var(--ui-font);
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		cursor: pointer;
 		transition:
 			filter var(--motion-fast, 100ms) ease,
@@ -957,9 +927,9 @@
 	}
 
 	.ep-status.status-draft {
-		background: rgba(214, 161, 74, 0.14);
-		color: var(--accent-warm, #c47e1f);
-		border-color: rgba(214, 161, 74, 0.28);
+		background: var(--accent-warm-muted);
+		color: var(--accent-warm);
+		border-color: transparent;
 	}
 
 	.ep-status.status-revision {
@@ -984,12 +954,11 @@
 		color: var(--text-primary);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		font-size: 12.5px;
+		font-size: 13px;
 	}
 
 	.ep-stat-label {
-		font-size: 10.5px;
-		letter-spacing: 0.04em;
+		font-size: 11px;
 	}
 
 	/* Drill-in icon button — the whole card is already a click target
@@ -1003,10 +972,10 @@
 		justify-content: center;
 		width: 28px;
 		height: 28px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
-		background: var(--accent);
-		color: var(--text-on-accent);
+		background: var(--accent-muted);
+		color: var(--accent);
 		cursor: pointer;
 		transition:
 			background var(--motion-fast, 100ms) ease,
@@ -1015,7 +984,7 @@
 	}
 
 	.ep-open:hover {
-		background: var(--accent-hover);
+		background: var(--primary-hover);
 		transform: translateX(1px);
 	}
 
@@ -1063,7 +1032,6 @@
 		background: transparent;
 		overflow: hidden;
 		resize: none;
-		font-style: italic;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
@@ -1099,7 +1067,7 @@
 		min-height: 180px;
 		background: transparent;
 		border: 2px dashed var(--border-medium);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		color: var(--text-muted);
 		font-family: var(--ui-font);
 		cursor: pointer;
@@ -1133,14 +1101,13 @@
 	}
 
 	.ep-add-label {
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 	}
 
 	.ep-add-hint {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
-		letter-spacing: 0.02em;
 	}
 
 	.ep-add-card:hover .ep-add-hint {

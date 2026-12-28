@@ -87,11 +87,7 @@
 		<div class="modal-card paste-card" use:focusTrap>
 			<div class="modal-header">
 				<div class="header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>Import</span>
-					</div>
-					<h2 class="header-display">Paste a draft, get a <em>screenplay</em>.</h2>
+					<h2 class="display-title">Paste a script</h2>
 				</div>
 				<button class="btn-close" onclick={handleCancel} aria-label="Close">&times;</button>
 			</div>
@@ -189,7 +185,7 @@ CUT TO:`}
 
 	.modal-header {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
 	}
@@ -201,22 +197,6 @@ CUT TO:`}
 		min-width: 0;
 	}
 
-	.header-display {
-		margin: 0;
-		font-family: var(--display-font);
-		font-size: 22px;
-		font-weight: 600;
-		line-height: 1.15;
-		letter-spacing: -0.01em;
-		color: var(--text-primary);
-	}
-
-	.header-display em {
-		font-style: italic;
-		font-weight: 500;
-		color: var(--accent);
-	}
-
 	.btn-close {
 		width: 28px;
 		height: 28px;
@@ -224,7 +204,7 @@ CUT TO:`}
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 18px;
@@ -249,7 +229,7 @@ CUT TO:`}
 
 	.hint code {
 		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 11.5px;
+		font-size: 12px;
 		padding: 1px 5px;
 		border-radius: 2px;
 		background: var(--accent-warm-muted);
@@ -269,11 +249,11 @@ CUT TO:`}
 	.paste-input {
 		background: var(--surface-base);
 		border: 1px solid var(--border-medium);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		padding: 12px;
 		color: var(--text-primary);
 		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 12.5px;
+		font-size: 13px;
 		line-height: 1.5;
 		outline: none;
 		resize: none;
@@ -287,7 +267,7 @@ CUT TO:`}
 	.preview {
 		background: var(--surface-base);
 		border: 1px solid var(--border-subtle);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		padding: 8px;
 		overflow-y: auto;
 	}
@@ -306,7 +286,7 @@ CUT TO:`}
 		grid-template-columns: 60px 1fr;
 		gap: 8px;
 		padding: 4px 6px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		align-items: baseline;
 	}
 
@@ -315,11 +295,9 @@ CUT TO:`}
 	}
 
 	.preview-label {
-		font-size: 9.5px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.08em;
 		color: var(--text-muted);
-		text-transform: uppercase;
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -334,7 +312,7 @@ CUT TO:`}
 	.preview-item[data-type='character'] .preview-label,
 	.preview-item[data-type='parenthetical'] .preview-label,
 	.preview-item[data-type='dialogue'] .preview-label {
-		color: var(--accent-warm, var(--accent));
+		color: var(--accent-warm);
 	}
 
 	.preview-text {
@@ -368,8 +346,8 @@ CUT TO:`}
 	.btn-primary {
 		height: 30px;
 		padding: 0 14px;
-		border-radius: 6px;
-		font-size: 12.5px;
+		border-radius: var(--radius-sm);
+		font-size: 13px;
 		font-family: inherit;
 		cursor: pointer;
 		transition:
@@ -389,9 +367,9 @@ CUT TO:`}
 	}
 
 	.btn-primary {
-		background: var(--accent);
-		border: 1px solid var(--accent);
-		color: var(--text-on-accent);
+		background: var(--primary);
+		border: 1px solid var(--primary);
+		color: var(--text-on-primary);
 		font-weight: 500;
 	}
 

@@ -205,7 +205,7 @@
 	.backdrop {
 		position: fixed;
 		inset: 0;
-		background: var(--backdrop, rgba(0, 0, 0, 0.38));
+		background: var(--backdrop);
 		backdrop-filter: blur(2px);
 		z-index: 400;
 		border: none;
@@ -226,8 +226,8 @@
 		flex-direction: column;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-medium);
-		border-radius: 10px;
-		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--modal-shadow);
 		z-index: 401;
 		overflow: hidden;
 		font-family: var(--ui-font);
@@ -256,15 +256,11 @@
 		padding: 6px 0;
 	}
 
-	/* Group labels read as Courier marker chips — same vocabulary as
-     the rest of the section eyebrows across the app. */
 	.group-label {
 		padding: 12px 18px 6px;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
-		text-transform: uppercase;
-		letter-spacing: 0.18em;
-		color: var(--marker-color);
+		font-family: var(--ui-font);
+		font-size: 11px;
+		color: var(--text-muted);
 		font-weight: 700;
 	}
 
@@ -310,9 +306,8 @@
 	.hint {
 		flex-shrink: 0;
 		color: var(--text-muted);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10.5px;
-		letter-spacing: 0.04em;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-variant-numeric: tabular-nums;
 	}
 

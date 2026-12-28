@@ -72,13 +72,7 @@
 		<div class="modal-card import-wizard-card" use:focusTrap>
 			<header class="wizard-header">
 				<div class="header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>Bring it in</span>
-					</div>
-					<h2 id="import-wizard-title" class="mh-title wizard-title">
-						Import a <em>screenplay</em><span class="wizard-dot">.</span>
-					</h2>
+					<h2 id="import-wizard-title" class="display-title">Import a screenplay</h2>
 					<p class="wizard-deck">Pick a format and where it lands.</p>
 				</div>
 				<button class="btn-close" onclick={handleCancel} aria-label="Close import wizard"
@@ -226,37 +220,9 @@
 		min-width: 0;
 	}
 
-	.header-text :global(.mh-eyebrow) {
-		margin-bottom: 8px;
-	}
-
-	.wizard-title {
-		margin: 0;
-		font-size: 22px;
-		font-weight: 600;
-		letter-spacing: -0.015em;
-		line-height: 1.15;
-		font-family: var(--display-font);
-		color: var(--text-primary);
-	}
-
-	.wizard-title em {
-		font-style: italic;
-		color: var(--accent);
-		font-weight: 600;
-	}
-
-	/* Editorial period — same role as UpdateToast's `.dot`. */
-	.wizard-title .wizard-dot {
-		color: var(--marker-color, var(--accent));
-		font-style: normal;
-		font-weight: 700;
-	}
-
 	.wizard-deck {
 		margin: 10px 0 0;
-		font-family: var(--display-font);
-		font-style: italic;
+		font-family: var(--ui-font);
 		font-size: 13.5px;
 		line-height: 1.4;
 		color: var(--text-muted);
@@ -270,7 +236,7 @@
 		line-height: 1;
 		cursor: pointer;
 		padding: 4px 8px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		transition:
 			background 120ms ease,
 			color 120ms ease;
@@ -300,8 +266,6 @@
 	.section-label {
 		font-family: var(--ui-font);
 		font-size: 11px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 		font-weight: 600;
 		line-height: 1;
@@ -323,7 +287,7 @@
 		padding: 14px 16px;
 		background: var(--surface-base);
 		border: 1px solid var(--border-medium);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		cursor: pointer;
 		font-family: var(--ui-font);
 		color: var(--text-primary);
@@ -364,7 +328,6 @@
 	}
 
 	.choice-name :global(.series-em) {
-		font-style: italic;
 		color: var(--accent);
 		font-weight: 600;
 	}
@@ -377,10 +340,10 @@
 
 	.choice-sub code {
 		font-family: 'Courier Prime', 'Courier New', monospace;
-		font-size: 11.5px;
+		font-size: 12px;
 		background: var(--surface-hover);
 		padding: 0 4px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		color: var(--text-secondary);
 	}
 
@@ -400,7 +363,7 @@
 	.btn-ghost {
 		height: 32px;
 		padding: 0 14px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--text-secondary);
@@ -420,19 +383,19 @@
 	.btn-primary {
 		height: 32px;
 		padding: 0 18px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
-		background: var(--accent);
+		background: var(--primary);
 		color: var(--text-on-accent, white);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 500;
 		cursor: pointer;
 		transition: background 120ms ease;
 	}
 
 	.btn-primary:hover {
-		background: var(--accent-hover);
+		background: var(--primary-hover);
 	}
 
 	.btn-primary:focus-visible,

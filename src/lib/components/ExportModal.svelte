@@ -844,11 +844,7 @@
 
 			<header class="export-header">
 				<div class="header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>Build &amp; export</span>
-					</div>
-					<h2 class="mh-title export-title">Print to <em>paper</em></h2>
+					<h2 class="display-title">Export</h2>
 				</div>
 				<button
 					class="btn-close"
@@ -1583,7 +1579,7 @@
 	/* ─── Header strip ─── */
 	.export-header {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
 		padding: 22px 28px 18px;
@@ -1595,12 +1591,6 @@
 		flex-direction: column;
 		gap: 8px;
 		min-width: 0;
-	}
-
-	.export-title {
-		margin: 0;
-		font-size: 22px;
-		line-height: 1;
 	}
 
 	.export-header h2 {
@@ -1619,7 +1609,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 20px;
@@ -1651,16 +1641,14 @@
 		align-items: baseline;
 		gap: 8px;
 		flex-wrap: wrap;
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--text-secondary);
 		min-width: 0;
 	}
 
 	.series-strip-label {
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -1679,7 +1667,7 @@
 		display: inline-flex;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-subtle);
-		border-radius: 7px;
+		border-radius: var(--radius);
 		padding: 2px;
 		flex-shrink: 0;
 	}
@@ -1688,10 +1676,10 @@
 		background: transparent;
 		border: none;
 		padding: 5px 12px;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		color: var(--text-muted);
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -1744,8 +1732,6 @@
 		margin: 0;
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -1760,7 +1746,6 @@
 		color: var(--accent);
 		cursor: pointer;
 		text-transform: none;
-		letter-spacing: 0;
 	}
 
 	.col-heading-actions {
@@ -1800,7 +1785,7 @@
 		padding: 11px 12px;
 		background: var(--surface-base);
 		border: 1px solid var(--border-subtle);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		color: var(--text-secondary);
 		font-family: var(--ui-font);
 		text-align: left;
@@ -1833,7 +1818,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-elevated);
 		color: var(--text-muted);
 		transition:
@@ -1861,19 +1846,17 @@
 	}
 
 	.tile-title {
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		color: var(--text-primary);
 		line-height: 1.2;
 	}
 
 	.tile-hint {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		line-height: 1.3;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		text-wrap: pretty;
 	}
 
 	/* Inline check that fills with accent when the tile is on. */
@@ -1923,7 +1906,7 @@
 		padding: 14px 12px 12px;
 		background: var(--surface-float);
 		border: 1px solid var(--border-subtle);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		cursor: pointer;
 		color: var(--text-secondary);
 		transition:
@@ -1961,13 +1944,13 @@
 	}
 
 	.format-name {
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		color: var(--text-primary);
 	}
 
 	.format-desc {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 	}
 
@@ -1976,8 +1959,8 @@
 		padding: 14px 14px;
 		background: var(--surface-float);
 		border: 1px dashed var(--border-medium);
-		border-radius: 8px;
-		font-size: 11.5px;
+		border-radius: var(--radius);
+		font-size: 12px;
 		color: var(--text-muted);
 		line-height: 1.5;
 	}
@@ -1994,10 +1977,8 @@
 	}
 
 	.options-title {
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 		padding: 0 0 8px;
 	}
@@ -2029,7 +2010,7 @@
 	}
 
 	.opt-desc {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		line-height: 1.3;
 	}
@@ -2063,7 +2044,7 @@
 		top: 2px;
 		left: 2px;
 		transition: transform var(--motion-fast, 100ms) ease;
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+		box-shadow: 0 1px 2px var(--shadow-medium);
 	}
 
 	.opt-toggle[aria-checked='true'] .opt-thumb {
@@ -2076,15 +2057,13 @@
 		align-items: center;
 		gap: 8px;
 		padding: 4px 4px 8px;
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--text-secondary);
 	}
 
 	.range-label {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
 	}
 
 	.range-row input[type='number'] {
@@ -2095,7 +2074,7 @@
 		color: var(--text-primary);
 		background: var(--surface-float);
 		border: 1px solid var(--border-medium);
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -2109,7 +2088,7 @@
 	}
 
 	.range-hint {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		margin-left: 2px;
 	}
@@ -2118,10 +2097,10 @@
 	.error-message {
 		margin: 0 28px;
 		padding: 8px 12px;
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--error);
-		background: rgba(192, 87, 74, 0.1);
-		border-radius: 6px;
+		background: var(--error-muted);
+		border-radius: var(--radius-sm);
 	}
 
 	.export-footer {
@@ -2171,7 +2150,7 @@
 	.btn-ghost {
 		height: 32px;
 		padding: 0 14px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--text-secondary);
@@ -2192,7 +2171,7 @@
 	.btn-secondary {
 		height: 32px;
 		padding: 0 12px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border-medium);
 		background: transparent;
 		color: var(--text-secondary);
@@ -2217,12 +2196,12 @@
 	.btn-primary {
 		height: 32px;
 		padding: 0 16px;
-		border-radius: 6px;
-		border: 1px solid var(--accent);
-		background: var(--accent);
-		color: var(--text-on-accent);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--primary);
+		background: var(--primary);
+		color: var(--text-on-primary);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		cursor: pointer;
 		display: inline-flex;
@@ -2234,8 +2213,8 @@
 	}
 
 	.btn-primary:hover:not(:disabled) {
-		background: var(--accent-hover);
-		border-color: var(--accent-hover);
+		background: var(--primary-hover);
+		border-color: var(--primary-hover);
 	}
 
 	.btn-primary:disabled,

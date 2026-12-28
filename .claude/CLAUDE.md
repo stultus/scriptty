@@ -66,7 +66,9 @@ scriptty/
 │   │   │   └── updateStore.svelte.ts    # In-app update check state
 │   │   ├── actions/              # Svelte actions
 │   │   │   └── focusTrap.ts          # Modal focus trap + restoration
+│   │   ├── styles/               # tokens.css (colours, type, shape) and base.css
 │   │   └── components/           # UI components
+│   │       ├── illustrations/          # Line drawings: Logo, TeaShopScene, Spot
 │   │       ├── WelcomeScreen.svelte    # Landing screen — new film, new series, open
 │   │       ├── Editor.svelte           # ProseMirror editor + scene number gutter
 │   │       ├── TitleBar.svelte         # Top bar: actions, title, view switcher
@@ -187,6 +189,7 @@ These are final. Do not suggest alternatives unless explicitly asked.
   standalone generators always inject `fonts::courier_prime_bytes()`
   alongside the user-selected body font.
 - All fonts licensed SIL OFL 1.1 — safe to bundle in commercial software
+- **Nupuram Bold** (SMC) is a UI-only font for titles and the wordmark (`--display-font`). Interface text uses the system font for Latin and Manjari for Malayalam (`--ui-font`). It is not in PDFs.
 - One selected font applies to all editor text — Malayalam and English both use it
 - Font files live in two places:
   - `src-tauri/fonts/` — embedded in PDFs at export time
@@ -418,11 +421,12 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 ### Theme System
 
 - Dark mode (default) and light mode — both first-class
-- CSS custom properties defined in `+layout.svelte` under `[data-theme]` selectors
+- Design tokens live in `src/lib/styles/tokens.css` under `[data-theme]` selectors; base rules in `src/lib/styles/base.css`; both imported by `+layout.svelte`
 - Theme state managed by `themeStore.svelte.ts` with `$state` rune
 - Persisted to `localStorage` under key `scriptty-theme`
 - Accessible via Settings modal (gear icon in status bar)
-- Warm Kerala-rooted palette: teal accent, cream page, amber dirty indicator
+- Palette from the app icon: night blue and a white line, with bulb yellow for the main action and unsaved state. Full guide: `.claude/skills/ui-design/SKILL.md`
+- Line drawings live in `src/lib/components/illustrations/` (`Logo`, `TeaShopScene`, `Spot`) and take their colours from tokens
 
 ### Story Mode
 
@@ -472,13 +476,13 @@ Two distinct modal idioms — pick the one that matches the surface:
 | **Centered card** | Metadata, Export, Statistics, About, Help, SeriesTitleDialog     | Forms, references, anything with multiple inputs or its own focus context. Backdrop dims the page.                    |
 | **Popover**       | Settings (anchored to status-bar gear), Command Palette dropdown | UI anchored to a trigger; settings or quick lookups that should not block the page. Invisible click-catcher backdrop. |
 
-All centered modals share tokens defined in `src/routes/+layout.svelte`:
+All centered modals share tokens defined in `src/lib/styles/tokens.css`:
 
-- `--modal-radius` (12px), `--modal-padding` (24px)
+- `--modal-radius` (16px), `--modal-padding` (24px)
 - `--modal-w-sm` (420px), `--modal-w-base` (480px), `--modal-w-lg` (960px)
 - `--modal-shadow`, `--modal-anim-duration` (150ms)
-- `--modal-header-size` (15px) + `--modal-header-weight` (600)
-- `--backdrop-blur` (4px)
+- `--modal-title-size` (24px), used by the `.display-title` class
+- `--backdrop-blur` (3px)
 - `--popover-z` (900) sits **below** `--modal-z` (1000) so a centered modal opened from inside a popover correctly overlays it
 - `--modal-z-stacked` (1100) for modals launched on top of another modal (e.g. SeriesTitleDialog from WelcomeScreen)
 

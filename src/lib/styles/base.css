@@ -1,0 +1,98 @@
+/* Base rules for the whole app. Values live in tokens.css. */
+*,
+*::before,
+*::after {
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+html,
+body {
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--surface-base);
+	color: var(--text-primary);
+	font-family: var(--ui-font);
+}
+
+/* Prevents a flash when the theme changes */
+body {
+	transition:
+		background-color 200ms ease,
+		color 200ms ease;
+}
+
+/* The title of a view or a dialog */
+.display-title {
+	font-family: var(--display-font);
+	font-size: var(--modal-title-size);
+	font-weight: 700;
+	line-height: 1.2;
+	color: var(--text-primary);
+}
+
+/* Every line drawing: one stroke, round ends, like the logo */
+.drawing {
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Disabled buttons always look disabled, even where a component has no rule
+   of its own. pointer-events also switches off its hover colours. */
+button:disabled,
+button[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: not-allowed;
+	pointer-events: none;
+}
+
+/* Keyboard focus. Mouse clicks do not show it. */
+button:focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
+[role='option']:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+::placeholder {
+	color: var(--text-muted);
+	opacity: 1;
+}
+
+kbd {
+	font-family: var(--ui-font);
+}
+
+::selection {
+	background: var(--find-match-current);
+}
+
+::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background: var(--border-medium);
+	border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}

@@ -150,11 +150,7 @@
 		<div class="modal-card meta-card" use:focusTrap>
 			<header class="meta-header">
 				<div class="header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>Title page</span>
-					</div>
-					<h2 class="mh-title meta-title">The <em>cover</em> sheet</h2>
+					<h2 class="display-title">Title page</h2>
 				</div>
 				<button class="btn-close" onclick={handleCancel} aria-label="Close metadata">&times;</button
 				>
@@ -177,11 +173,6 @@
 			<div class="meta-body">
 				<!-- ── Form column ────────────────────────────────────── -->
 				<section class="meta-form" aria-label="Metadata fields">
-					<!-- Identity section — no heading. The first group is implicit
-               (the modal's own title already says "Metadata · Title page"),
-               so a redundant "Identity" label was just stealing vertical
-               room a 13" laptop didn't have. Production gets the only
-               heading because it's a clear shift in intent. -->
 					<div class="form-group">
 						<div class="field">
 							<label for="meta-title">
@@ -262,7 +253,7 @@
 					</div>
 
 					<div class="form-group">
-						<h3 class="form-section-heading">№ 02 · Production</h3>
+						<h3 class="form-section-heading">Production</h3>
 
 						<div class="field">
 							<label for="meta-contact">
@@ -337,22 +328,8 @@
 						<span>Title page preview</span>
 					</div>
 
-					<!-- Faithful preview of the Typst-rendered title page (see
-               generate_title_page_markup in pdf.rs). Layout mirrors the
-               printed cover:
-                 - Title centered, tagline italic below
-                 - Credits centered: small italic label ABOVE each name
-                 - Bottom-LEFT block: contact, "Draft N — DATE", "Reg: ..."
-                 - Footnote: italic, centered, very bottom of the page
-               Aspect ratio matches A4 portrait so what the writer sees on
-               screen reads as the same composition Typst produces. -->
 					<div class="preview-page" aria-hidden="false">
 						<div class="preview-center">
-							<!-- Editorial masthead vocabulary borrowed from the
-                   SceneCardsView hero: tracked-caps eyebrow flanked by
-                   hairlines, confident title, italic tagline, asterism
-                   divider before the credits block, small-caps tracked
-                   credit labels. -->
 							<div class="preview-masthead-eyebrow" aria-hidden="true">
 								<span class="preview-eyebrow-rule"></span>
 								<span class="preview-eyebrow-text">A Screenplay</span>
@@ -468,7 +445,7 @@
 	/* ─── Header ─── */
 	.meta-header {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
 		padding: 22px 28px 18px;
@@ -480,12 +457,6 @@
 		flex-direction: column;
 		gap: 8px;
 		min-width: 0;
-	}
-
-	.meta-title {
-		margin: 0;
-		font-size: 22px;
-		line-height: 1;
 	}
 
 	.meta-header h2 {
@@ -504,7 +475,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 20px;
@@ -528,15 +499,13 @@
 		padding: 12px 28px;
 		background: var(--surface-base);
 		border-bottom: 1px solid var(--border-subtle);
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--text-secondary);
 	}
 
 	.series-strip-label {
-		font-size: 10px;
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
 		color: var(--text-muted);
 	}
 
@@ -581,21 +550,15 @@
 	}
 	.meta-form::-webkit-scrollbar-thumb {
 		background: var(--border-medium);
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 	}
 
-	/* Section group — heading + fields cluster, with a soft divider between
-     groups instead of the noisy top-border-on-every-heading.
-     The numeral picks up --marker-color so the section reads as a
-     department block. */
 	.form-section-heading {
 		margin: 0 0 12px;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10.5px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--marker-color);
+		color: var(--text-muted);
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
@@ -633,28 +596,25 @@
 	}
 
 	.field-meta {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
-		letter-spacing: 0.02em;
 	}
 
 	.field-meta.required {
 		color: var(--error);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-size: 9.5px;
+		font-size: 11px;
 	}
 
 	.field input,
 	.field textarea {
 		width: 100%;
 		padding: 8px 11px;
-		font-size: 12.5px;
+		font-size: 13px;
 		color: var(--text-primary);
 		background: var(--surface-base);
 		border: 1px solid var(--border-medium);
-		border-radius: 7px;
+		border-radius: var(--radius);
 		font-family: var(--ui-font);
 		box-sizing: border-box;
 		transition:
@@ -741,11 +701,9 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 10.5px;
+		font-size: 11px;
 		font-weight: 700;
 		color: var(--text-muted);
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
 	}
 
 	/* The mini title page — A4 portrait aspect, faithful to what
@@ -759,9 +717,7 @@
 		align-self: center;
 		background: var(--page-bg);
 		color: var(--text-on-page);
-		background-image: var(--page-grain);
-		background-size: 240px 240px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		box-shadow:
 			inset 0 1px 0 var(--page-edge-highlight),
 			0 1px 2px var(--page-shadow-close),
@@ -785,9 +741,6 @@
 		padding-top: 4%;
 	}
 
-	/* Masthead eyebrow — "A Screenplay" set in tracked small caps,
-     flanked by hairlines. Mirrors the SceneCardsView hero vocabulary
-     and the new Typst PDF layout. */
 	.preview-masthead-eyebrow {
 		display: inline-flex;
 		align-items: center;
@@ -803,6 +756,7 @@
 	}
 
 	.preview-eyebrow-text {
+		white-space: nowrap;
 		font-size: clamp(8px, 0.85vw, 10px);
 		font-weight: 700;
 		letter-spacing: 0.22em;
@@ -811,8 +765,6 @@
 	}
 
 	.preview-title {
-		/* Bumped + tracked to match the typeset PDF title (28pt with
-       0.04em tracking). */
 		font-size: clamp(15px, 2.4vw, 26px);
 		font-weight: 700;
 		line-height: 1.12;
@@ -837,8 +789,6 @@
 		max-width: 80%;
 	}
 
-	/* Asterism — three middle-dots, classical print divider between the
-     title block and the credits block. Matches the Typst layout. */
 	.preview-asterism {
 		margin: clamp(10px, 1.6vw, 18px) 0 clamp(8px, 1.2vw, 14px);
 		font-size: clamp(11px, 1.3vw, 14px);
@@ -862,8 +812,6 @@
 		gap: clamp(3px, 0.5vw, 6px);
 	}
 
-	/* Label — small caps tracked, no italic. Mirrors the new Typst
-     `tracking: 0.18em` credit-label style. */
 	.preview-credit-label {
 		font-size: clamp(8px, 0.8vw, 10px);
 		color: rgba(0, 0, 0, 0.5);
@@ -917,8 +865,6 @@
 		color: rgba(0, 0, 0, 0.45);
 	}
 
-	/* Footnote — italic, centered, very bottom of the page (matches Typst's
-     `#place(bottom + center)` for the footnote block). */
 	.preview-footnote {
 		position: absolute;
 		bottom: 6%;
@@ -934,7 +880,7 @@
 	.preview-note {
 		margin: 0;
 		text-align: center;
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		line-height: 1.45;
 	}
@@ -956,7 +902,7 @@
 	.btn-ghost {
 		height: 32px;
 		padding: 0 14px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--text-secondary);
@@ -976,12 +922,12 @@
 	.btn-primary {
 		height: 32px;
 		padding: 0 16px;
-		border-radius: 6px;
-		border: 1px solid var(--accent);
-		background: var(--accent);
-		color: var(--text-on-accent);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--primary);
+		background: var(--primary);
+		color: var(--text-on-primary);
 		font-family: var(--ui-font);
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		cursor: pointer;
 		transition:
@@ -990,8 +936,8 @@
 	}
 
 	.btn-primary:hover:not(:disabled) {
-		background: var(--accent-hover);
-		border-color: var(--accent-hover);
+		background: var(--primary-hover);
+		border-color: var(--primary-hover);
 	}
 
 	.btn-primary:disabled {

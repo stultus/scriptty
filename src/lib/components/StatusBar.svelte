@@ -176,7 +176,6 @@
 		color: var(--text-secondary);
 		user-select: none;
 		flex-shrink: 0;
-		letter-spacing: 0.03em;
 	}
 
 	.status-left {
@@ -219,7 +218,7 @@
 		cursor: pointer;
 		width: 24px;
 		height: 24px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		transition:
 			background 120ms ease,
 			color 120ms ease;
@@ -243,9 +242,8 @@
 		color: var(--text-muted);
 		font-family: var(--ui-font);
 		font-size: 12px;
-		letter-spacing: 0.03em;
 		cursor: pointer;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		transition:
 			background 120ms ease,
 			color 120ms ease;
@@ -261,11 +259,11 @@
 		align-items: center;
 		height: 16px;
 		padding: 0 5px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		border: 1px solid var(--border-medium);
 		background: var(--surface-base);
 		color: var(--text-secondary);
-		font-size: 10.5px;
+		font-size: 11px;
 		font-variant-numeric: tabular-nums;
 		letter-spacing: 0;
 	}
@@ -279,9 +277,8 @@
 		font-family: var(--ui-font);
 		font-size: 12px;
 		font-weight: 500;
-		letter-spacing: 0.05em;
 		padding: 1px 6px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
 			background 120ms ease,
@@ -309,7 +306,6 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 12px;
-		letter-spacing: 0.03em;
 		color: var(--text-muted);
 		transition: color 160ms ease;
 	}

@@ -1174,9 +1174,7 @@
 
 	.status-info {
 		color: var(--text-secondary);
-		text-transform: uppercase;
 		font-size: 12px;
-		letter-spacing: 0.03em;
 	}
 
 	.element-info {

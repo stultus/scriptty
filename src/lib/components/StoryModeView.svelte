@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Spot from './illustrations/Spot.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { InputModeManager } from '$lib/editor/input/InputModeManager';
 
@@ -34,32 +35,25 @@
 	// Tab state — persisted to localStorage so a user returning to Story Mode
 	// lands on the section they were last editing.
 	type StoryField = 'idea' | 'synopsis' | 'treatment' | 'narrative';
-	// marker is the editorial numeral shown above each tab label
-	// (`№ 01 · Idea`). Stable per-section so the same numeral travels with
-	// the section across renders and active-state changes.
-	const tabs: { id: StoryField; label: string; marker: string; placeholder: string }[] = [
+	const tabs: { id: StoryField; label: string; placeholder: string }[] = [
 		{
 			id: 'idea',
 			label: 'Idea',
-			marker: '№ 01',
 			placeholder: 'The core premise. One to three lines.'
 		},
 		{
 			id: 'synopsis',
 			label: 'Synopsis',
-			marker: '№ 02',
 			placeholder: 'The full story in prose — beginning, middle, end. 300–800 words.'
 		},
 		{
 			id: 'treatment',
 			label: 'Treatment',
-			marker: '№ 03',
 			placeholder: 'Full narrative prose. Scene by scene, every beat written out.'
 		},
 		{
 			id: 'narrative',
 			label: 'Narrative',
-			marker: '№ 04',
 			placeholder: 'Full-length story. Write freely — no formatting constraints, no element types.'
 		}
 	];
@@ -172,19 +166,8 @@
 	<div class="story-editor">
 		<div class="story-editor-inner">
 			<div class="page" style="--editor-font-ml: '{fontFamily}'">
-				<!-- Editorial masthead — section-page treatment for Story Mode.
-           Matches the vocabulary used in the rest of the app: tracked-
-           caps eyebrow + Courier title. Title is the active section
-           (Idea / Synopsis / Treatment / Narrative) so the writer
-           always sees which prose surface they're on. -->
 				<header class="story-masthead">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>The Story</span>
-					</div>
-					<h1 class="mh-title story-title">
-						{tabs.find((t) => t.id === activeTab)?.label ?? 'Story'}
-					</h1>
+					<h1 class="display-title">Story</h1>
 				</header>
 				<div class="tab-bar" role="tablist" aria-label="Story sections">
 					{#each tabs as tab (tab.id)}
@@ -198,7 +181,6 @@
 								activeTab = tab.id;
 							}}
 						>
-							<span class="mh-marker tab-marker" aria-hidden="true">{tab.marker}</span>
 							<span class="tab-label">{tab.label}</span>
 						</button>
 					{/each}
@@ -220,6 +202,9 @@
 								onfocus={(e: FocusEvent) => {
 									activeTextarea = e.target as HTMLTextAreaElement;
 								}}></textarea>
+							{#if !fieldValue(tab.id)}
+								<div class="empty-drawing"><Spot name="page" width={190} /></div>
+							{/if}
 						</div>
 					{/if}
 				{/each}
@@ -274,9 +259,6 @@
        full sheet from the start; grows naturally as the textarea grows. */
 		min-height: 2000px;
 		background-color: var(--page-bg);
-		background-image: var(--page-grain);
-		background-repeat: repeat;
-		background-size: 240px 240px;
 		border-radius: 2px;
 		box-shadow:
 			inset 0 1px 0 var(--page-edge-highlight),
@@ -288,9 +270,6 @@
 		box-sizing: border-box;
 	}
 
-	/* Editorial masthead at the top of the Story page. Centered
-     frontispiece block — eyebrow above the section title — followed
-     by the existing tab bar acting as the section navigator. */
 	.story-masthead {
 		display: flex;
 		flex-direction: column;
@@ -303,13 +282,6 @@
 		color: var(--text-on-page);
 	}
 
-	.story-title {
-		margin: 0;
-		font-size: 30px;
-		line-height: 1;
-		color: var(--text-on-page);
-	}
-
 	.tab-bar {
 		display: flex;
 		gap: 18px;
@@ -318,9 +290,6 @@
 		justify-content: center;
 	}
 
-	/* Tabs are department blocks now — small Courier numeral on top
-     (the .mh-marker utility), then the section label below. Borrows the
-     marketing-site's `№ 0X · Topic` editorial vocabulary. */
 	.tab {
 		display: inline-flex;
 		flex-direction: column;
@@ -337,20 +306,11 @@
 			border-color 120ms ease;
 	}
 
-	.tab-marker {
-		/* Inactive tabs read as quiet — keep the marker hue muted until the
-       tab activates so the row doesn't become a wall of warm dots. */
-		color: var(--text-muted);
-		transition: color 120ms ease;
-	}
-
 	.tab-label {
-		font-family: var(--editor-font-en), var(--ui-font);
+		font-family: var(--ui-font);
 		font-size: 12px;
 		font-weight: 700;
 		color: var(--text-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
 		line-height: 1;
 		transition: color 120ms ease;
 	}
@@ -367,12 +327,6 @@
 
 	.tab.active .tab-label {
 		color: var(--accent);
-	}
-
-	/* Active tab promotes the marker into its true marker color — the
-     numeral pops, signalling the live section. */
-	.tab.active .tab-marker {
-		color: var(--marker-color);
 	}
 
 	.story-section {
@@ -412,6 +366,16 @@
 
 	.story-textarea::placeholder {
 		color: var(--text-muted);
-		font-style: italic;
+	}
+
+	.empty-drawing {
+		display: flex;
+		justify-content: center;
+		margin-top: 72px;
+		color: var(--text-on-page);
+		pointer-events: none;
+	}
+	.empty-drawing :global(.spot) {
+		color: inherit;
 	}
 </style>

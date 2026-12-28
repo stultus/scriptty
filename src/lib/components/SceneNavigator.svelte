@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Spot from './illustrations/Spot.svelte';
 	import { untrack } from 'svelte';
 	import { Fragment, type Node as PMNode } from 'prosemirror-model';
 	import { TextSelection } from 'prosemirror-state';
@@ -522,10 +523,6 @@
 </script>
 
 <div class="navigator-content">
-	<!-- Sticky header strip — gives the rail a clear identity ("Scenes")
-       plus a count and a quick add-scene action. Mirrors the eyebrow
-       style of the Stats / Export modals so the chrome reads as one
-       system across the app. -->
 	<header class="nav-header">
 		<div class="nav-header-text">
 			<span class="nav-eyebrow">Scenes</span>
@@ -558,24 +555,7 @@
 	{#if scenes.length === 0}
 		<!-- Empty state — composed, single glyph, friendly aphorism. -->
 		<div class="empty-state">
-			<div class="empty-glyph" aria-hidden="true">
-				<svg
-					width="44"
-					height="44"
-					viewBox="0 0 48 48"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.4"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<rect x="10" y="6" width="28" height="36" rx="2" />
-					<line x1="14" y1="14" x2="34" y2="14" />
-					<line x1="14" y1="20" x2="30" y2="20" />
-					<line x1="14" y1="26" x2="34" y2="26" />
-					<line x1="14" y1="32" x2="26" y2="32" />
-				</svg>
-			</div>
+			<Spot name="page" width={110} />
 			<p class="empty-title">No scenes yet</p>
 			<p class="empty-hint">Start with a scene heading like <em>INT. ROOM — DAY</em>.</p>
 			{#if isActiveEpisode}
@@ -722,10 +702,6 @@
 </div>
 
 <style>
-	/* The navigator reads as a "writer's index" — borrows the editor's
-     Courier Prime so each scene heading feels like an entry on a
-     printed table-of-contents page, while the chrome stays in the
-     UI font for clear hierarchy. */
 	.navigator-content {
 		overflow-y: auto;
 		height: 100%;
@@ -755,26 +731,20 @@
 		min-width: 0;
 	}
 
-	/* Marker eyebrow — Courier in marker color, matches the dept
-     vocabulary across the rest of the app (Settings sections,
-     Stats rail, About credits). */
 	.nav-eyebrow {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--marker-color);
+		color: var(--text-muted);
 	}
 
 	.nav-count {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 		padding: 1px 7px;
 		border-radius: 9px;
 		background: var(--surface-elevated);
-		letter-spacing: 0.02em;
 	}
 
 	.nav-add {
@@ -784,7 +754,7 @@
 		width: 24px;
 		height: 24px;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		cursor: pointer;
@@ -809,14 +779,9 @@
 		font-family: var(--ui-font);
 	}
 
-	.empty-glyph {
-		color: var(--border-medium);
-		margin-bottom: 4px;
-	}
-
 	.empty-title {
 		margin: 0;
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
 		color: var(--text-secondary);
 	}
@@ -830,13 +795,12 @@
 	}
 
 	.empty-hint em {
-		font-style: normal;
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10.5px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		color: var(--text-secondary);
 		background: var(--surface-float);
 		border: 1px solid var(--border-subtle);
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		padding: 0 4px;
 	}
 
@@ -847,12 +811,12 @@
 		margin-top: 6px;
 		padding: 6px 12px;
 		font-family: var(--ui-font);
-		font-size: 11.5px;
+		font-size: 12px;
 		font-weight: 500;
 		color: var(--accent);
 		background: var(--accent-muted);
 		border: 1px solid transparent;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
 			background 120ms ease,
@@ -884,7 +848,6 @@
 		opacity: 0.45;
 	}
 
-	/* Drop indicator — teal line above or below the target item. */
 	.scene-li.drop-above::before {
 		content: '';
 		position: absolute;
@@ -959,11 +922,11 @@
 		min-height: 38px;
 		padding: 7px 10px 7px 12px;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-secondary);
 		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 11.5px;
+		font-size: 12px;
 		text-align: left;
 		cursor: pointer;
 		transition:
@@ -1001,14 +964,13 @@
 		min-width: 26px;
 		height: 18px;
 		padding: 0 5px;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--surface-elevated);
 		color: var(--text-secondary);
-		font-family: var(--editor-font-en), var(--ui-font);
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
-		letter-spacing: 0.04em;
 		line-height: 1;
 	}
 
@@ -1022,17 +984,9 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		min-width: 0;
-		letter-spacing: 0.02em;
 		line-height: 1.35;
 	}
 
-	/* Time-of-day glyph — sun for daytime, moon for night. The shape
-     carries the primary signal; the warm/cool tint on the icon is a
-     subtle reinforcement (sun in lamp-amber, moon in oxblood-deep)
-     that doesn't compete with the rest of the row. The previous
-     full-height colored stripe at the left edge was confusing as a
-     parallel channel; tinting only the glyph keeps the signal
-     localized to the icon itself. */
 	.time-glyph {
 		flex-shrink: 0;
 		color: var(--text-muted);
@@ -1040,11 +994,11 @@
 	}
 
 	.time-glyph.time-day {
-		color: var(--accent-warm);
+		color: var(--scene-day);
 	}
 
 	.time-glyph.time-night {
-		color: var(--accent-deep);
+		color: var(--scene-night);
 	}
 
 	.scene-li.active .time-glyph {

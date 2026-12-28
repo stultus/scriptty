@@ -68,11 +68,7 @@
 		<div class="modal-card" use:focusTrap>
 			<div class="modal-header">
 				<div class="modal-header-text">
-					<div class="mh-eyebrow" aria-hidden="true">
-						<span class="mh-rule"></span>
-						<span>Preferences</span>
-					</div>
-					<h2 class="mh-title settings-title">Settings</h2>
+					<h2 class="display-title">Settings</h2>
 				</div>
 				<button
 					class="btn-close"
@@ -85,7 +81,7 @@
 
 			<!-- ── Writing ─────────────────────────────────────────── -->
 			<div class="section">
-				<div class="section-title">№ 01 · Writing</div>
+				<div class="section-title">Writing</div>
 
 				<div class="setting-row">
 					<div class="setting-label">
@@ -173,7 +169,7 @@
 
 			<!-- ── Editor ──────────────────────────────────────────── -->
 			<div class="section">
-				<div class="section-title">№ 02 · Editor</div>
+				<div class="section-title">Editor</div>
 
 				<div class="setting-row">
 					<div class="setting-label">
@@ -283,7 +279,7 @@
 
 			<!-- ── Appearance ──────────────────────────────────────── -->
 			<div class="section">
-				<div class="section-title">№ 03 · Appearance</div>
+				<div class="section-title">Appearance</div>
 
 				<div class="setting-row">
 					<div class="setting-label">
@@ -335,19 +331,16 @@
 		max-height: calc(100vh - 88px);
 		background: var(--surface-float);
 		border: 1px solid var(--border-subtle);
-		border-radius: 10px;
+		border-radius: var(--radius-lg);
 		padding: 14px 16px 12px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-gutter: stable;
 		box-shadow:
-			0 12px 32px var(--shadow-heavy, rgba(0, 0, 0, 0.2)),
+			0 12px 32px var(--shadow-heavy),
 			0 2px 8px var(--shadow-soft);
 		animation: menu-in 120ms ease-out;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		z-index: calc(var(--popover-z) + 1);
 	}
 
@@ -374,7 +367,7 @@
 
 	.modal-card::-webkit-scrollbar-thumb {
 		background: var(--border-medium);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: 2px solid var(--surface-float);
 	}
 
@@ -388,7 +381,7 @@
 
 	.modal-card::-webkit-scrollbar-thumb {
 		background: var(--border-medium);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: 2px solid var(--surface-float);
 	}
 
@@ -409,7 +402,7 @@
 
 	.modal-header {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
 		margin: -2px -4px 12px -4px;
@@ -424,18 +417,11 @@
 		min-width: 0;
 	}
 
-	.settings-title {
-		margin: 0;
-		font-size: 18px;
-		line-height: 1;
-	}
-
 	.modal-header h2 {
 		margin: 0;
 		font-size: 13px;
 		color: var(--text-primary);
 		font-weight: 600;
-		letter-spacing: -0.01em;
 	}
 
 	.btn-close {
@@ -445,7 +431,7 @@
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-muted);
 		font-size: 18px;
@@ -472,16 +458,11 @@
 		border-top: 1px solid var(--border-subtle);
 	}
 
-	/* Section titles are mini department markers — Courier in marker
-     color, tighter tracking. Reads as the same vocabulary as the
-     №-numerals across the rest of the app. */
 	.section-title {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-family: var(--ui-font);
+		font-size: 11px;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.18em;
-		color: var(--marker-color);
+		color: var(--text-muted);
 		margin: 2px 0 8px 0;
 	}
 
@@ -502,14 +483,14 @@
 	}
 
 	.setting-name {
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 500;
 		color: var(--text-primary);
 		line-height: 1.3;
 	}
 
 	.setting-desc {
-		font-size: 10.5px;
+		font-size: 11px;
 		color: var(--text-muted);
 		line-height: 1.3;
 	}
@@ -518,11 +499,11 @@
      border for the physical-key feel. */
 	.setting-desc kbd {
 		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 10px;
+		font-size: 11px;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-medium);
 		border-bottom-width: 2px;
-		border-radius: 3px;
+		border-radius: var(--radius-sm);
 		padding: 1px 5px;
 		color: var(--text-secondary);
 		font-weight: 600;
@@ -533,7 +514,7 @@
 	.segmented {
 		display: flex;
 		background: var(--surface-base);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		padding: 2px;
 		gap: 1px;
 		border: 1px solid var(--border-subtle);
@@ -545,14 +526,11 @@
 		flex: 1;
 		text-align: center;
 		padding: 4px 0;
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		border: none;
 		font-size: 11px;
 		font-weight: 500;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		color: var(--text-muted);
 		background: transparent;
 		cursor: pointer;
@@ -622,7 +600,7 @@
 		background: var(--surface-base);
 		color: var(--text-primary);
 		border: 1px solid var(--border-subtle);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		padding: 5px 8px;
 		font-size: 12px;
 		font-family: inherit;
@@ -651,7 +629,7 @@
 	.font-size-value {
 		width: 36px;
 		text-align: right;
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 	}
@@ -663,7 +641,7 @@
 			no-repeat right 6px center / 12px;
 		color: var(--text-primary);
 		border: 1px solid var(--border-subtle);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		padding: 4px 24px 4px 8px;
 		font-size: 12px;
 		font-weight: 500;
@@ -693,7 +671,7 @@
 		width: 160px;
 		background: var(--surface-elevated);
 		border: 1px solid var(--border-medium);
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 		box-shadow: 0 4px 16px var(--shadow-soft);
 		padding: 4px;
 		z-index: calc(var(--popover-z) + 3);
@@ -721,12 +699,9 @@
 		padding: 6px 10px;
 		text-align: left;
 		font-size: 12px;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		color: var(--text-secondary);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
 			background 100ms,

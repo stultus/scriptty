@@ -225,7 +225,7 @@
 		padding: 3px;
 		background: var(--surface-float);
 		border: 1px solid var(--border-medium);
-		border-radius: 7px;
+		border-radius: var(--radius);
 		box-shadow:
 			0 4px 14px var(--shadow-medium),
 			0 1px 2px var(--shadow-soft);
@@ -252,13 +252,10 @@
 		height: 26px;
 		padding: 0;
 		border: none;
-		border-radius: 5px;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-secondary);
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
+		font-family: var(--ui-font);
 		font-size: 13px;
 		cursor: pointer;
 		transition:

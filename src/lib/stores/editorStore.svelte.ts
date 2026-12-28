@@ -25,6 +25,9 @@ class EditorStore {
 	// sits before the first scene_heading. The outline peek strip reads this
 	// to highlight the active segment.
 	currentSceneIndex = $state<number>(-1);
+
+	// Node type name of the element at the cursor (e.g. 'scene_heading')
+	currentElementType = $state<string>('scene_heading');
 }
 
 export const editorStore = new EditorStore();

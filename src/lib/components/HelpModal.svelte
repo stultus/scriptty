@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ElementIcon, { type ElementType } from './ElementIcon.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
 	import { getVersion } from '@tauri-apps/api/app';
 	import { onMount } from 'svelte';
@@ -105,6 +106,10 @@
 		onShowAbout?.();
 	}
 </script>
+
+{#snippet element(type: ElementType, label: string)}
+	<span class="element"><ElementIcon {type} />{label}</span>
+{/snippet}
 
 {#if open}
 	<div
@@ -241,16 +246,55 @@
 								<tr><th>You're in</th><th>Key</th><th>Creates</th></tr>
 							</thead>
 							<tbody>
-								<tr><td>Scene Heading</td><td><kbd>Enter</kbd></td><td>Action</td></tr>
-								<tr><td>Action</td><td><kbd>Enter</kbd></td><td>Action (new paragraph)</td></tr>
-								<tr><td>Action</td><td><kbd>Tab</kbd></td><td>Character</td></tr>
-								<tr><td>Character</td><td><kbd>Enter</kbd></td><td>Dialogue</td></tr>
-								<tr><td>Dialogue</td><td><kbd>Enter</kbd></td><td>Character</td></tr>
-								<tr><td>Dialogue</td><td><kbd>Tab</kbd></td><td>Parenthetical</td></tr>
-								<tr><td>Parenthetical</td><td><kbd>Enter</kbd></td><td>Dialogue</td></tr>
-								<tr><td>Parenthetical</td><td><kbd>Tab</kbd></td><td>Character</td></tr>
-								<tr><td>Any element</td><td><kbd>Cmd+Shift+T</kbd></td><td>Transition</td></tr>
-								<tr><td>Transition</td><td><kbd>Enter</kbd></td><td>Action</td></tr>
+								<tr
+									><td>{@render element('scene_heading', 'Scene Heading')}</td><td
+										><kbd>Enter</kbd></td
+									><td>{@render element('action', 'Action')}</td></tr
+								>
+								<tr
+									><td>{@render element('action', 'Action')}</td><td><kbd>Enter</kbd></td><td
+										>{@render element('action', 'Action (new paragraph)')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('action', 'Action')}</td><td><kbd>Tab</kbd></td><td
+										>{@render element('character', 'Character')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('character', 'Character')}</td><td><kbd>Enter</kbd></td><td
+										>{@render element('dialogue', 'Dialogue')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('dialogue', 'Dialogue')}</td><td><kbd>Enter</kbd></td><td
+										>{@render element('character', 'Character')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('dialogue', 'Dialogue')}</td><td><kbd>Tab</kbd></td><td
+										>{@render element('parenthetical', 'Parenthetical')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('parenthetical', 'Parenthetical')}</td><td
+										><kbd>Enter</kbd></td
+									><td>{@render element('dialogue', 'Dialogue')}</td></tr
+								>
+								<tr
+									><td>{@render element('parenthetical', 'Parenthetical')}</td><td
+										><kbd>Tab</kbd></td
+									><td>{@render element('character', 'Character')}</td></tr
+								>
+								<tr
+									><td>Any element</td><td><kbd>Cmd+Shift+T</kbd></td><td
+										>{@render element('transition', 'Transition')}</td
+									></tr
+								>
+								<tr
+									><td>{@render element('transition', 'Transition')}</td><td><kbd>Enter</kbd></td
+									><td>{@render element('action', 'Action')}</td></tr
+								>
 							</tbody>
 						</table>
 
@@ -802,15 +846,15 @@
 									<dt><kbd>Shift+Tab</kbd></dt>
 									<dd>Previous element type</dd>
 									<dt><kbd>Cmd+1</kbd></dt>
-									<dd>Scene heading</dd>
+									<dd>{@render element('scene_heading', 'Scene heading')}</dd>
 									<dt><kbd>Cmd+2</kbd></dt>
-									<dd>Action</dd>
+									<dd>{@render element('action', 'Action')}</dd>
 									<dt><kbd>Cmd+3</kbd></dt>
-									<dd>Character</dd>
+									<dd>{@render element('character', 'Character')}</dd>
 									<dt><kbd>Cmd+4</kbd></dt>
-									<dd>Dialogue</dd>
+									<dd>{@render element('dialogue', 'Dialogue')}</dd>
 									<dt><kbd>Cmd+Shift+T</kbd></dt>
-									<dd>Transition</dd>
+									<dd>{@render element('transition', 'Transition')}</dd>
 									<dt><kbd>Shift+Enter</kbd></dt>
 									<dd>New scene heading</dd>
 									<dt><kbd>Escape</kbd></dt>
@@ -1147,6 +1191,12 @@
 		letter-spacing: 0.04em;
 		padding: 6px 8px;
 		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.element {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 	}
 
 	.shortcut-table td {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { focusTrap } from '$lib/actions/focusTrap';
 	import { tick } from 'svelte';
+	import ElementIcon, { type ElementType } from './ElementIcon.svelte';
 
 	// The command palette is the single entry point for infrequent actions —
 	// file ops, view toggles, settings. Actions live here as data so they
@@ -13,6 +14,8 @@
 		group: string;
 		hint?: string;
 		keywords?: string;
+		/** Shows this element's icon before the label. */
+		element?: ElementType;
 		action: () => void;
 	}
 
@@ -163,6 +166,8 @@
 					{#if section.group}
 						<div class="group-label">{section.group}</div>
 					{/if}
+					<!-- Rows without an icon keep its space, so labels line up -->
+					{@const hasIcons = section.items.some((c) => c.element)}
 					{#each section.items as cmd (cmd.id)}
 						{@const idx = filtered.indexOf(cmd)}
 						<button
@@ -179,6 +184,11 @@
 							role="option"
 							aria-selected={idx === selectedIdx}
 						>
+							{#if hasIcons}
+								<span class="icon">
+									{#if cmd.element}<ElementIcon type={cmd.element} />{/if}
+								</span>
+							{/if}
 							<span class="label">{cmd.label}</span>
 							{#if cmd.hint}
 								<span class="hint">{cmd.hint}</span>
@@ -280,6 +290,11 @@
 	.item.selected {
 		background: var(--accent-muted);
 		color: var(--text-primary);
+	}
+
+	.icon {
+		display: flex;
+		flex: 0 0 16px;
 	}
 
 	.label {

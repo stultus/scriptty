@@ -79,6 +79,7 @@ scriptty/
 │   │       ├── StoryModeView.svelte    # Full-screen narrative writing view
 │   │       ├── OutlinePeek.svelte      # Bottom strip showing current scene context
 │   │       ├── CommandPalette.svelte   # ⌘K palette — commands + scene jump
+│   │       ├── ElementIcon.svelte      # Icons for the six screenplay elements
 │   │       ├── FormatBubble.svelte     # Floating B/I/U bubble above selection
 │   │       ├── FindReplaceBar.svelte   # Inline find/replace UI (Cmd+F, Cmd+Shift+H)
 │   │       ├── MetadataModal.svelte    # Screenplay metadata editor

@@ -21,6 +21,10 @@
 	import UpdateToast from '$lib/components/UpdateToast.svelte';
 	import ImportSummaryToast from '$lib/components/ImportSummaryToast.svelte';
 	import ImportWizardModal from '$lib/components/ImportWizardModal.svelte';
+	import ElementIcon, {
+		hasElementIcon,
+		type ElementType
+	} from '$lib/components/ElementIcon.svelte';
 	import WelcomeScreen from '$lib/components/WelcomeScreen.svelte';
 	import NewProjectDialog from '$lib/components/NewProjectDialog.svelte';
 	import { documentStore, type AnyImportSummary } from '$lib/stores/documentStore.svelte';
@@ -281,6 +285,24 @@
 		localStorage.setItem('scriptty-annotations', String(showAnnotations));
 	}
 
+	/** Turn the block at the cursor into another screenplay element. Used by
+	 *  Format → Element Type and by the command palette. */
+	function convertElement(elementType: ElementType) {
+		const view = editorStore.view;
+		if (!view) return;
+		convertCurrentBlockTo(elementType)(view.state, view.dispatch);
+		view.focus();
+	}
+
+	const ELEMENTS: { type: ElementType; label: string; hint?: string; keywords: string }[] = [
+		{ type: 'scene_heading', label: 'Scene Heading', hint: '⌘1', keywords: 'slug scene' },
+		{ type: 'action', label: 'Action', hint: '⌘2', keywords: 'description' },
+		{ type: 'character', label: 'Character', hint: '⌘3', keywords: 'name cue' },
+		{ type: 'parenthetical', label: 'Parenthetical', keywords: 'wryly' },
+		{ type: 'dialogue', label: 'Dialogue', hint: '⌘4', keywords: 'speech' },
+		{ type: 'transition', label: 'Transition', hint: '⌘⇧T', keywords: 'cut to' }
+	];
+
 	let commands = $derived<Command[]>([
 		// File
 		{
@@ -441,6 +463,21 @@
 				editorRef?.editCurrentSceneAnnotation();
 			}
 		},
+
+		// Element — only offered where they work: on the script page, and not on
+		// the first scene heading, which a script always starts with
+		...(activeView === 'writing' &&
+		!(editorStore.currentSceneIndex === 0 && editorStore.currentElementType === 'scene_heading')
+			? ELEMENTS.map((el) => ({
+					id: `element.${el.type}`,
+					group: 'Element',
+					label: `Convert to ${el.label}`,
+					hint: el.hint,
+					keywords: `element type change ${el.keywords}`,
+					element: el.type,
+					action: () => convertElement(el.type)
+				}))
+			: []),
 
 		// Settings
 		{
@@ -905,12 +942,7 @@
 			// through the menu for discoverability.
 			track(
 				await listen<string>('menu-element-type', (event) => {
-					const view = editorStore.view;
-					if (!view) return;
-					const elementType = event.payload as
-						'scene_heading' | 'action' | 'character' | 'parenthetical' | 'dialogue' | 'transition';
-					convertCurrentBlockTo(elementType)(view.state, view.dispatch);
-					view.focus();
+					convertElement(event.payload as ElementType);
 				})
 			);
 
@@ -1064,7 +1096,12 @@
 		>
 			{#snippet rightContent()}
 				{#if activeView === 'writing'}
-					<span class="status-info">{editorStore.currentElement}</span>
+					<span class="status-info element-info">
+						{#if hasElementIcon(editorStore.currentElementType)}
+							<ElementIcon type={editorStore.currentElementType} size={14} />
+						{/if}
+						{editorStore.currentElement}
+					</span>
 				{:else if activeView === 'story'}
 					<span class="status-info">{storyWordCount()} words</span>
 				{/if}
@@ -1157,5 +1194,11 @@
 		text-transform: uppercase;
 		font-size: 12px;
 		letter-spacing: 0.03em;
+	}
+
+	.element-info {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 </style>

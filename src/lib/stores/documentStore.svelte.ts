@@ -589,7 +589,27 @@ class DocumentStore {
 			}
 		} catch (error) {
 			console.error('Failed to save screenplay:', error);
+			await this.#explainSaveFailure(savePath, String(error));
 		}
+	}
+
+	/** Tell the writer that a save did not happen, and what they can do.
+	 *  The document stays open and marked as unsaved. */
+	async #explainSaveFailure(path: string, error: string): Promise<void> {
+		const name = path.split(/[\\/]/).pop() || path;
+		// System error numbers: the first ones are macOS and Linux, 3 and 112
+		// are Windows. Anything else shows the system's own words.
+		const code = Number(/\(os error (\d+)\)/.exec(error)?.[1]);
+		let reason = error;
+		if (code === 2 || code === 3) reason = 'The folder is not there any more.';
+		else if (code === 28 || code === 112) reason = 'The disk is full.';
+		else if (code === 1 || code === 13 || code === 30)
+			reason = 'Scriptty is not allowed to write there.';
+
+		await message(
+			`Your changes to “${name}” are not saved.\n\n${reason}\n\nScriptty tried to save here:\n${path}\n\nYour work is still open. Use File → Save As to save it somewhere else.`,
+			{ title: 'Could not save', kind: 'error' }
+		);
 	}
 
 	/** Open a screenplay file from disk */
@@ -923,7 +943,8 @@ class DocumentStore {
 
 	/**
 	 * If the document has unsaved changes, prompt the user to Save / Don't Save / Cancel.
-	 * Returns true if it's safe to proceed (saved or discarded), false if cancelled.
+	 * Returns true if it's safe to proceed (saved or discarded), false if cancelled
+	 * or if the save did not happen.
 	 */
 	async confirmIfDirty(): Promise<boolean> {
 		if (!this.isDirty) return true;
@@ -939,14 +960,17 @@ class DocumentStore {
 			);
 
 			if (result === 'Cancel') return false;
-			if (result === 'Save') await this.saveWithDialog();
-			else {
-				// "Don't Save" — the user explicitly said discard. Drop the
-				// autosave sidecar so the next open doesn't offer to restore
-				// changes the user just rejected (#118).
-				this.cancelPendingAutosave();
-				if (this.currentPath) void this.#discardAutosave(this.currentPath);
+			if (result === 'Save') {
+				await this.saveWithDialog();
+				// Still dirty means the save failed or the writer cancelled the
+				// save dialog. Going on would throw their changes away.
+				return !this.isDirty;
 			}
+			// "Don't Save" — the user explicitly said discard. Drop the
+			// autosave sidecar so the next open doesn't offer to restore
+			// changes the user just rejected (#118).
+			this.cancelPendingAutosave();
+			if (this.currentPath) void this.#discardAutosave(this.currentPath);
 			return true;
 		} catch (error) {
 			console.error('[confirmIfDirty] dialog error:', error);

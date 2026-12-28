@@ -4,6 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { save, message } from '@tauri-apps/plugin-dialog';
 import type { MessageDialogResult } from '@tauri-apps/plugin-dialog';
+import { fileName, loadRecentFiles, removeRecentFile } from '$lib/recentFiles';
 
 /** TypeScript interface matching the Rust ScreenplayDocument struct */
 export interface ScreenplayMeta {
@@ -658,7 +659,36 @@ class DocumentStore {
 			this.#bumpContentVersion(true);
 		} catch (error) {
 			console.error('Failed to open screenplay:', error);
+			await this.#explainOpenFailure(path, String(error));
 		}
+	}
+
+	/** Tell the writer why a file did not open. The document that was open
+	 *  before, if any, is still there and unchanged. */
+	async #explainOpenFailure(path: string, error: string): Promise<void> {
+		const name = fileName(path);
+		// 2 is "no such file" on every system; 3 is Windows' "no such folder".
+		const missing = /\(os error [23]\)/.test(error);
+		if (!missing) {
+			await message(`Scriptty could not open “${name}”.\n\n${error}`, {
+				title: 'Could not open file',
+				kind: 'error'
+			});
+			return;
+		}
+
+		const text = `“${name}” is not there any more. It may have been moved, renamed or deleted.\n\nScriptty looked for it here:\n${path}\n\nIf you moved it, open it from its new place.`;
+		if (!loadRecentFiles().some((f) => f.path === path)) {
+			await message(text, { title: 'File not found', kind: 'warning' });
+			return;
+		}
+		const remove = 'Remove from Recent';
+		const result = await message(text, {
+			title: 'File not found',
+			kind: 'warning',
+			buttons: { ok: remove, cancel: 'Keep in List' }
+		});
+		if (result === remove) removeRecentFile(path);
 	}
 
 	/** Parse a .fountain file into a brand-new Film document and load it

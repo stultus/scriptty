@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { TitleArt } from '$lib/titleArt';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { themeStore } from '$lib/stores/themeStore.svelte';
 	import Logo from './illustrations/Logo.svelte';
@@ -27,20 +28,20 @@
 		showFilmDialog = true;
 	}
 
-	async function handleCreateFilm(title: string) {
+	async function handleCreateFilm(title: string, art: TitleArt) {
 		showFilmDialog = false;
 		if (!(await documentStore.confirmIfDirty())) return;
-		await documentStore.newDocument(title);
+		await documentStore.newDocument(title, art);
 	}
 
 	function handleNewSeries() {
 		showSeriesDialog = true;
 	}
 
-	async function handleCreateSeries(title: string) {
+	async function handleCreateSeries(title: string, art: TitleArt) {
 		showSeriesDialog = false;
 		if (!(await documentStore.confirmIfDirty())) return;
-		await documentStore.newSeries(title.trim() || 'Untitled Series');
+		await documentStore.newSeries(title.trim() || 'Untitled Series', art);
 	}
 
 	async function handleOpenPath(path: string) {
@@ -48,6 +49,18 @@
 		await documentStore.openDocument(path);
 		// A file that could not be found may have been removed from the list.
 		recent = loadRecentFiles();
+	}
+
+	/** Up and down go through the recent files */
+	function handleRecentKey(event: KeyboardEvent) {
+		const items = [
+			...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.recent-item')
+		];
+		const at = items.indexOf(event.target as HTMLElement);
+		const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: items.length - 1 }[event.key];
+		if (to === undefined) return;
+		event.preventDefault();
+		items[to]?.focus();
 	}
 
 	function handlePasteScript() {
@@ -119,7 +132,8 @@
 		{#if recent.length > 0}
 			<div class="recent">
 				<h2>Recent</h2>
-				<ul>
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions (moves between the buttons) -->
+				<ul onkeydown={handleRecentKey}>
 					{#each recent as item (item.path)}
 						<li>
 							<button
@@ -182,7 +196,7 @@
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		font-family: var(--display-font);
+		font-family: var(--logo-font);
 		font-size: 52px;
 		font-weight: 700;
 		line-height: 1.1;

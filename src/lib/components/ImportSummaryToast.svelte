@@ -90,15 +90,17 @@
 </script>
 
 {#if summary}
-	<div class="import-toast" role="status" aria-live="polite">
+	<div class="import-toast" role="status" aria-live="polite" aria-labelledby="import-title">
 		<p class="import-kind">{eyebrowLabel}</p>
 
-		<h2 class="import-title">
+		<h2 id="import-title" class="import-title" title={filename}>
 			{filename}
 		</h2>
 
 		{#if counts.length > 0}
-			<p class="import-deck">{counts.join(' · ')}</p>
+			<ul class="import-deck">
+				{#each counts as count (count)}<li>{count}</li>{/each}
+			</ul>
 		{:else}
 			<p class="import-deck">Everything came across.</p>
 		{/if}
@@ -174,6 +176,10 @@
 		color: var(--text-muted);
 	}
 
+	ul.import-deck {
+		padding-left: 18px;
+	}
+
 	.import-warnings {
 		margin: 12px 0 0;
 		padding: 10px 12px;
@@ -206,8 +212,8 @@
 		background: var(--primary);
 		color: var(--text-on-primary);
 		transition:
-			background-color var(--motion-fast, 120ms) ease,
-			color var(--motion-fast, 120ms) ease;
+			background-color var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.import-actions .primary:hover {

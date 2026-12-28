@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { TextSelection } from 'prosemirror-state';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { editorStore } from '$lib/stores/editorStore.svelte';
@@ -18,7 +19,8 @@
 		// Drive the outline from the active episode (series) or top-level doc
 		// (film) — reading doc.content directly would pin the strip to the
 		// film-placeholder content in series mode.
-		const activeContent = documentStore.activeContent;
+		const _v = documentStore.contentVersionDebounced;
+		const activeContent = untrack(() => documentStore.activeContent);
 		if (!activeContent) return [];
 		const content = activeContent as {
 			content?: Array<{ type?: string; content?: Array<{ text?: string }> }>;
@@ -91,6 +93,17 @@
 	}
 
 	let hoverIdx = $state<number>(-1);
+
+	function handleKey(event: KeyboardEvent) {
+		const buttons = [...(event.currentTarget as HTMLElement).querySelectorAll('button')];
+		const at = buttons.indexOf(event.target as HTMLButtonElement);
+		const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: buttons.length - 1 }[
+			event.key
+		];
+		if (to === undefined) return;
+		event.preventDefault();
+		buttons[to]?.focus();
+	}
 </script>
 
 {#if scenes.length > 0}
@@ -103,16 +116,32 @@
 				{scenes.length} scene{scenes.length === 1 ? '' : 's'}
 			{/if}
 		</span>
-		<div class="timeline" role="list">
+		<!-- One stop for Tab; the arrow keys go along the scenes -->
+		<div
+			class="timeline"
+			role="toolbar"
+			tabindex="-1"
+			aria-label="Scenes"
+			class:dense={scenes.length > 150}
+			onkeydown={handleKey}
+		>
 			{#each scenes as sc, i (sc.childIndex)}
 				<button
 					type="button"
 					class="seg"
 					class:active={i === currentIndex}
 					class:hovered={i === hoverIdx}
+					tabindex={i === Math.max(0, currentIndex) ? 0 : -1}
+					aria-current={i === currentIndex ? 'true' : undefined}
 					onclick={() => jumpToScene(sc)}
 					onmouseenter={() => {
 						hoverIdx = i;
+					}}
+					onfocus={() => {
+						hoverIdx = i;
+					}}
+					onblur={() => {
+						if (hoverIdx === i) hoverIdx = -1;
 					}}
 					onmouseleave={() => {
 						if (hoverIdx === i) hoverIdx = -1;
@@ -171,6 +200,15 @@
 		min-width: 0;
 	}
 
+	/* In a very long script the gaps would take more room than the scenes */
+	.dense {
+		gap: 0;
+	}
+	.dense .seg {
+		border-radius: 0;
+		box-shadow: inset -0.5px 0 var(--surface-base);
+	}
+
 	/* One segment per scene, equal width. Hover changes color only (no
      transform) so the strip stays rock-steady as the cursor moves. */
 	.seg {
@@ -180,7 +218,7 @@
 		border-radius: 2px;
 		background: var(--border-medium);
 		cursor: pointer;
-		transition: background 120ms ease;
+		transition: background var(--motion-fast) ease;
 	}
 
 	.seg:hover,

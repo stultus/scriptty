@@ -112,7 +112,8 @@
 		return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 	}
 
-	let displayValue = $derived(valueDate ? formatHuman(valueDate) : '');
+	// An imported script can carry a date we cannot read, such as "Spring 2024"
+	let displayValue = $derived(valueDate ? formatHuman(valueDate) : value);
 
 	/** Build the 6×7 grid for the current view. Always 42 cells so the popover
 	 *  doesn't reflow as the user pages months. */
@@ -283,7 +284,9 @@
 		if (event.key === 'Enter' || event.key === ' ') {
 			event.preventDefault();
 			open = !open;
-		} else if (event.key === 'Escape') {
+		} else if (event.key === 'Escape' && open) {
+			// Close only the calendar, not the window it is in
+			event.stopPropagation();
 			open = false;
 		}
 	}
@@ -291,6 +294,7 @@
 	function handlePopoverKey(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
+			event.stopPropagation();
 			open = false;
 			queueMicrotask(() => triggerEl?.focus());
 		}
@@ -504,8 +508,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			border-color var(--motion-fast, 100ms) ease,
-			background var(--motion-fast, 100ms) ease;
+			border-color var(--motion-fast) ease,
+			background var(--motion-fast) ease;
 	}
 
 	/* Compact variant — used by the scene-card production area where
@@ -564,8 +568,8 @@
 		line-height: 1;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-clear:hover {
@@ -589,12 +593,12 @@
 		box-shadow:
 			0 12px 32px var(--shadow-heavy),
 			0 2px 8px var(--shadow-soft);
-		animation: dp-in 120ms ease-out;
+		animation: dp-in var(--motion-fast) ease-out;
 		font-family: var(--ui-font);
 	}
 
 	.dp-popover.up {
-		animation: dp-in-up 120ms ease-out;
+		animation: dp-in-up var(--motion-fast) ease-out;
 	}
 
 	@keyframes dp-in {
@@ -646,8 +650,8 @@
 		color: var(--text-muted);
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-nav:hover {
@@ -689,8 +693,8 @@
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-cell:hover {
@@ -753,8 +757,8 @@
 		font-size: 11px;
 		cursor: pointer;
 		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.dp-pill:hover {

@@ -49,10 +49,20 @@ export const smartQuotesPlugin = new Plugin({
 		// Walk every transaction's step ranges to find recently typed regions.
 		// We only need to consider positions whose character is a straight
 		// quote AND whose predecessor isn't already curly (so we don't loop).
-		for (const transaction of transactions) {
-			transaction.steps.forEach((step) => {
-				const map = step.getMap();
-				map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+		// A step gives positions in the text as it was just after that step, so
+		// they are carried through everything that came later before reading.
+		for (const [t, transaction] of transactions.entries()) {
+			transaction.steps.forEach((step, i) => {
+				const now = (at: number, side: number) =>
+					transactions
+						.slice(t + 1)
+						.reduce(
+							(pos, next) => next.mapping.map(pos, side),
+							transaction.mapping.slice(i + 1).map(at, side)
+						);
+				step.getMap().forEach((_oldStart, _oldEnd, start, end) => {
+					const newStart = now(start, 1);
+					const newEnd = now(end, -1);
 					// Walk every position in the inserted range.
 					for (let pos = newStart; pos < newEnd; pos++) {
 						const ch = doc.textBetween(pos, pos + 1);

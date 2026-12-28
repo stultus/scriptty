@@ -4,6 +4,7 @@
 // The Svelte FindReplaceBar component communicates with this plugin via
 // transaction metadata on the findReplaceKey PluginKey.
 
+import { scrollBehavior } from '$lib/motion';
 import { Plugin, PluginKey, type EditorState, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
@@ -365,7 +366,7 @@ export function scrollToCurrentMatch(view: EditorView): void {
 	requestAnimationFrame(() => {
 		const el = view.dom.querySelector('.find-match-current');
 		if (el) {
-			el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+			el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
 		}
 	});
 }

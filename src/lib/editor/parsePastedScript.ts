@@ -87,7 +87,8 @@ function looksLikeLatinCharacterName(line: string): boolean {
  *  a lookahead at the next non-blank line, since a short Malayalam phrase
  *  on its own is otherwise indistinguishable from an action sentence. */
 function looksLikeMalayalamNameCandidate(line: string): boolean {
-	const t = line.trim();
+	// The colon that marks a name is not part of it ("രമേശ്:")
+	const t = line.trim().replace(/\s*:$/, '');
 	if (t.length === 0 || t.length > 30) return false;
 	// Has Malayalam content (at least one Malayalam codepoint).
 	if (!/[ഀ-ൿ]/.test(t)) return false;

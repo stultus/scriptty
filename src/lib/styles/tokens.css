@@ -44,9 +44,11 @@
 	--accent-deep: #ff9d93;
 	--accent-deep-muted: rgba(255, 157, 147, 0.15);
 
-	/* Time of day, wherever a scene is listed */
-	--scene-day: #ffc940;
-	--scene-night: #9fbaff;
+	/* Time of day, as a small mark on a surface */
+	--time-dawn: #f0a37c;
+	--time-day: #ffc940;
+	--time-dusk: #bda9f0;
+	--time-night: #9fbaff;
 
 	--dirty: #ffc940;
 	--error: #ff9d93;
@@ -65,6 +67,25 @@
 	/* Drawings */
 	--sky: #0b1d5b;
 	--line: #ffffff;
+
+	/* Time of day: ribbons and rails */
+	--light-dawn: #f0a37c;
+	--light-day: #ffc940;
+	--light-dusk: #a58ae0;
+	--light-night: #5470dc;
+
+	/* Scene drawings: the sky, and the wall for rooms */
+	--frame-line: #0b1d5b;
+	--frame-dawn: #f0c4a6;
+	--frame-dawn-wall: #f7e2d2;
+	--frame-day: #b3c9f5;
+	--frame-day-wall: #dbe5fa;
+	--frame-dusk: #b09cdf;
+	--frame-dusk-wall: #d5caee;
+	--frame-night: #0a1650;
+	--frame-night-wall: #22347f;
+	--frame-none: #8d9ac8;
+	--frame-low-sun: #ff8e63;
 }
 
 /* ─── Day ─── */
@@ -101,8 +122,10 @@
 	--accent-deep: #ab2f27;
 	--accent-deep-muted: rgba(171, 47, 39, 0.1);
 
-	--scene-day: #855300;
-	--scene-night: #3a4ba3;
+	--time-dawn: #b04a1f;
+	--time-day: #855300;
+	--time-dusk: #6b4fb5;
+	--time-night: #3a4ba3;
 
 	--dirty: #b87a00;
 	--error: #ab2f27;
@@ -120,12 +143,28 @@
 
 	--sky: #dfe9ff;
 	--line: #0b1d5b;
+
+	--light-dawn: #f4a57c;
+	--light-day: #f7bd2c;
+	--light-dusk: #9a80d8;
+	--light-night: #24388f;
+
+	--frame-dawn: #ffdcc4;
+	--frame-dawn-wall: #fff3ea;
+	--frame-day: #cfe0ff;
+	--frame-day-wall: #eef3ff;
+	--frame-dusk: #cdbdf0;
+	--frame-dusk-wall: #efe9fb;
+	--frame-night: #0b1d5b;
+	--frame-night-wall: #24388a;
+	--frame-none: #d9e1f2;
 }
 
 /* ─── Shared by both themes ─── */
 :root {
 	/* On the script page, which is light in both themes */
 	--text-on-page: #111731;
+	--text-on-page-muted: #55618a;
 	--page-day: #855300;
 	--page-night: #3a4ba3;
 	--page-transition: #ab2f27;
@@ -136,13 +175,15 @@
 	--bulb: #ffc940;
 
 	/* ─── Type ───
-	   --display-font: titles and the wordmark, never below 16px
+	   --logo-font: the word Scriptty in the logo, nothing else
+	   --display-font: titles, in the font the writer chose (see [data-font])
 	   --ui-font: everything else in the interface
 	   --editor-font-en: the script itself. Courier Prime is the screenplay
 	     standard. It must stay a single family: a system monospace after it
 	     would catch Malayalam letters before --editor-font-ml, which each
 	     component sets to the font the writer chose. */
-	--display-font: 'Nupuram', 'Manjari', sans-serif;
+	--logo-font: 'Nupuram', sans-serif;
+	--display-font: 'Manjari', sans-serif;
 	--ui-font: 'UI Malayalam', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--editor-font-en: 'Courier Prime';
 
@@ -179,4 +220,27 @@
 	--motion-base: 160ms;
 	--motion-slow: 220ms;
 	--motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* The writer chose Noto Sans Malayalam. +layout.svelte sets data-font. */
+[data-font='noto-sans-malayalam'] {
+	--display-font: 'Noto Sans Malayalam', sans-serif;
+	--ui-font: 'UI Noto Malayalam', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* The page. On a wide window the page and its text grow together, so lines
+   still break about where they do on paper. */
+:root {
+	--page-scale: 1;
+	--page-width: calc(536px * var(--page-scale) + 144px);
+}
+@media (min-width: 1540px) {
+	:root {
+		--page-scale: 1.14;
+	}
+}
+@media (min-width: 1760px) {
+	:root {
+		--page-scale: 1.25;
+	}
 }

@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { focusTrap } from '$lib/actions/focusTrap';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
+	import LanguageSwitch from './LanguageSwitch.svelte';
+	import TitlePage from './TitlePage.svelte';
+	import { surpriseArt, type TitleArt } from '$lib/titleArt';
 
 	// `kind` drives every label/copy/default in the dialog. The shape and
 	// ceremony are identical for both flows; only the copy changes —
@@ -12,39 +16,47 @@
 	}: {
 		open: boolean;
 		kind?: ProjectKind;
-		onConfirm: (title: string) => void | Promise<void>;
+		onConfirm: (title: string, art: TitleArt) => void | Promise<void>;
 	} = $props();
 
-	// Per-kind copy table — keeps the markup below clean and makes it
-	// obvious where to add a new project type.
 	const COPY = {
 		film: {
 			headline: 'Name your film',
-			fieldLabel: 'Film title',
-			placeholder: 'e.g. The Last Reel',
-			hint: 'You can edit metadata, draft number, and contact info after the film is created.',
-			confirmLabel: 'Create Film',
+			placeholder: 'Film title',
+			confirmLabel: 'Create film',
 			fallback: 'Untitled'
 		},
 		series: {
 			headline: 'Name your series',
-			fieldLabel: 'Series title',
-			placeholder: 'e.g. The Return',
-			hint: 'You can add episodes and edit metadata after the series is created.',
-			confirmLabel: 'Create Series',
+			placeholder: 'Series title',
+			confirmLabel: 'Create series',
 			fallback: 'Untitled Series'
 		}
 	} as const;
 
+	const BLANK = {
+		tagline: '',
+		author: '',
+		director: '',
+		contact: '',
+		draft_number: 0,
+		draft_date: '',
+		registration_number: '',
+		footnote: ''
+	};
+
 	let copy = $derived(COPY[(kind ?? 'series') as ProjectKind]);
 
 	let title = $state('');
+	/** The front page the new script starts with */
+	let art = $state(surpriseArt());
 	let inputEl = $state<HTMLInputElement | null>(null);
 
 	// Clear and focus the field each time the dialog is opened.
 	$effect(() => {
 		if (open) {
 			title = '';
+			art = surpriseArt();
 			// Focus on next microtask so the input exists in the DOM.
 			queueMicrotask(() => inputEl?.focus());
 		}
@@ -52,7 +64,7 @@
 
 	function handleCreate() {
 		const trimmed = title.trim() || copy.fallback;
-		onConfirm(trimmed);
+		onConfirm(trimmed, $state.snapshot(art));
 	}
 
 	function handleCancel() {
@@ -62,9 +74,13 @@
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			open = false;
+		} else if (event.target !== inputEl) {
+			return; // buttons handle their own keys
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
 			handleCreate();
+		} else {
+			typeMalayalam(event);
 		}
 	}
 
@@ -82,208 +98,153 @@
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="new-project-heading"
 		tabindex="-1"
 	>
-		<div class="modal-card" use:focusTrap>
-			<header class="masthead">
-				<h2 id="new-project-heading" class="display-title">{copy.headline}</h2>
-				<button class="btn-close" onclick={handleCancel} aria-label="Close">&times;</button>
-			</header>
-
-			<div class="modal-body">
-				<label class="field">
-					<span class="field-label">{copy.fieldLabel}</span>
-					<input
-						bind:this={inputEl}
-						bind:value={title}
-						type="text"
-						placeholder={copy.placeholder}
-						autocomplete="off"
-						spellcheck="false"
-					/>
-				</label>
-				<p class="hint">{copy.hint}</p>
+		<div class="window" use:focusTrap>
+			<div class="desk">
+				<div class="page">
+					<TitlePage words={{ ...BLANK, title }} {art} emptyTitle={copy.fallback} />
+				</div>
 			</div>
-
-			<div class="modal-footer">
-				<button class="btn-ghost" onclick={handleCancel}>Cancel</button>
-				<button class="btn-primary" onclick={handleCreate}>{copy.confirmLabel}</button>
+			<div class="side">
+				<div class="top">
+					<h2 id="new-project-heading" class="display-title">{copy.headline}</h2>
+					<LanguageSwitch />
+				</div>
+				<input
+					bind:this={inputEl}
+					bind:value={title}
+					type="text"
+					aria-label={copy.placeholder}
+					placeholder={copy.placeholder}
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<button type="button" class="another" onclick={() => (art = surpriseArt(art))}
+					>Another front page</button
+				>
+				<p>No name yet? Leave it empty. You can change it anytime.</p>
+				<footer>
+					<button type="button" class="cancel" onclick={handleCancel}>Cancel</button>
+					<button type="button" class="create" onclick={handleCreate}>{copy.confirmLabel}</button>
+				</footer>
 			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
+	.another {
+		align-self: flex-start;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--accent);
+		font: 600 13px var(--ui-font);
+		cursor: pointer;
+	}
+	.another:hover {
+		text-decoration: underline;
+	}
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
+		z-index: var(--modal-z-stacked);
+		display: grid;
+		place-items: center;
 		background: var(--backdrop);
 		backdrop-filter: var(--backdrop-blur);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--modal-z-stacked);
-		font-family: var(--ui-font);
 	}
-
-	.modal-card {
+	.window {
+		display: grid;
+		grid-template-columns: 270px minmax(0, 1fr);
+		width: min(780px, 100vw - 48px);
+		height: 380px;
+		overflow: hidden;
+		border-radius: 20px;
 		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--modal-radius);
-		width: var(--modal-w-sm);
-		max-width: 90vw;
+		color: var(--text-primary);
 		box-shadow: var(--modal-shadow);
-		animation: modal-in var(--modal-anim-duration) ease-out;
-		display: flex;
-		flex-direction: column;
+		font-family: var(--ui-font);
+		animation: arrive var(--modal-anim-duration) ease-out;
 	}
-
-	@keyframes modal-in {
+	@keyframes arrive {
 		from {
 			opacity: 0;
-			transform: scale(0.97);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
+			transform: scale(0.98);
 		}
 	}
-
-	.masthead {
-		position: relative;
-		text-align: center;
-		padding: 28px 24px 18px;
-		border-bottom: 1px solid var(--border-subtle);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-	}
-
-	/* `:global` because the <em> is injected via {@html} from the COPY
-     table, so Svelte's CSS pruner can't see it statically and would
-     otherwise drop this rule. */
-
-	.btn-close {
-		position: absolute;
-		top: 14px;
-		right: 14px;
-		width: 28px;
-		height: 28px;
+	.desk {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 18px;
-		line-height: 1;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
+		background: var(--sky);
 	}
-
-	.btn-close:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
+	.page {
+		flex-shrink: 0;
+		width: 216px;
 	}
-
-	.modal-body {
-		padding: 24px 24px 8px;
+	.side {
 		display: flex;
 		flex-direction: column;
+		padding: 34px 32px 24px;
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 		gap: 12px;
 	}
-
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
+	.top .display-title {
+		font-size: 26px;
 	}
-
-	.field-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		text-align: center;
-	}
-
-	.field input {
-		height: 44px;
-		padding: 0 6px;
-		background: transparent;
-		border: none;
-		border-bottom: 1px solid var(--border-medium);
-		border-radius: 0;
-		color: var(--text-primary);
-		font-family: var(--display-font);
-		font-size: 22px;
-		font-weight: 600;
-		text-align: center;
-		outline: none;
-		transition: border-color 160ms ease;
-	}
-
-	.field input::placeholder {
-		color: var(--text-muted);
-		font-weight: 400;
-	}
-
-	.field input:focus {
-		border-bottom-color: var(--accent);
-	}
-
-	.hint {
-		margin: 4px 0 0;
-		font-size: 12px;
-		color: var(--text-muted);
-		text-align: center;
-		line-height: 1.5;
-	}
-
-	.modal-footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		padding: 12px 20px 16px;
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.btn-ghost,
-	.btn-primary {
-		height: 30px;
-		padding: 0 14px;
-		border-radius: var(--radius-sm);
-		font-size: 13px;
-		font-family: inherit;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-ghost {
-		background: transparent;
+	input {
+		width: 100%;
+		height: 60px;
+		margin: 30px 0 14px;
+		padding: 0 16px;
 		border: 1px solid var(--border-medium);
+		border-radius: 12px;
+		background: var(--surface-base);
+		color: var(--text-primary);
+		font: 700 22px var(--display-font);
+	}
+	input::placeholder {
+		font-weight: 400;
+		color: var(--text-muted);
+	}
+	p {
+		font-size: 13px;
+		line-height: 1.6;
 		color: var(--text-secondary);
 	}
-
-	.btn-ghost:hover {
+	footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: 10px;
+		margin-top: auto;
+	}
+	button {
+		height: 42px;
+		padding: 0 20px;
+		border: none;
+		border-radius: 11px;
+		font: 600 14px var(--ui-font);
+		cursor: pointer;
+	}
+	.cancel {
+		background: none;
+		color: var(--text-secondary);
+	}
+	.cancel:hover {
 		background: var(--surface-hover);
-		color: var(--text-primary);
 	}
-
-	.btn-primary {
+	.create {
 		background: var(--primary);
-		border: 1px solid var(--primary);
 		color: var(--text-on-primary);
-		font-weight: 500;
 	}
-
-	.btn-primary:hover {
-		filter: brightness(1.05);
+	.create:hover {
+		background: var(--primary-hover);
 	}
 </style>

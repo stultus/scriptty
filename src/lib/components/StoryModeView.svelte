@@ -1,381 +1,372 @@
 <script lang="ts">
-	import Spot from './illustrations/Spot.svelte';
+	// The story before the script. Four stages, each longer than the last:
+	// an idea, a synopsis, a treatment and the full narrative. The stages sit
+	// beside the page and nothing but the writing is on it.
+	import Icon, { type IconName } from './Icon.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
-	import { InputModeManager } from '$lib/editor/input/InputModeManager';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 
-	// Map the font setting slug to a CSS font-family name
-	let fontFamily = $derived(
-		documentStore.currentFont === 'manjari' ? 'Manjari' : 'Noto Sans Malayalam'
-	);
-
-	// Get the shared input manager singleton
-	const inputManager = InputModeManager.getInstance();
-
-	// Track which textarea is currently focused for Malayalam input
-	let activeTextarea = $state<HTMLTextAreaElement | null>(null);
-
-	/** Auto-grow the textarea to its content. We don't use the new
-	 *  `field-sizing: content` CSS because it isn't reliably honored in
-	 *  every Tauri WebView build — the textarea would extend past the page
-	 *  card. Setting the height to scrollHeight after each input gives us
-	 *  the same growth behavior with universal support. */
-	function autoGrow(el: HTMLTextAreaElement) {
-		el.style.height = 'auto';
-		el.style.height = `${el.scrollHeight}px`;
-	}
-
-	/** Action: bind to the textarea so it auto-sizes on mount, on tab
-	 *  switch (the textarea unmounts/remounts), and after the value updates. */
-	function autoGrowAction(node: HTMLTextAreaElement) {
-		// Initial size after mount + after the value prop is applied. */
-		queueMicrotask(() => autoGrow(node));
-		return {};
-	}
-
-	// Tab state — persisted to localStorage so a user returning to Story Mode
-	// lands on the section they were last editing.
 	type StoryField = 'idea' | 'synopsis' | 'treatment' | 'narrative';
-	const tabs: { id: StoryField; label: string; placeholder: string }[] = [
+	const stages: {
+		id: StoryField;
+		label: string;
+		icon: IconName;
+		about: string;
+		placeholder: string;
+	}[] = [
 		{
 			id: 'idea',
 			label: 'Idea',
-			placeholder: 'The core premise. One to three lines.'
+			icon: 'bulb',
+			about: 'The film in one to three lines',
+			placeholder: 'Who is it about, what do they want, and what stands in the way?'
 		},
 		{
 			id: 'synopsis',
 			label: 'Synopsis',
-			placeholder: 'The full story in prose — beginning, middle, end. 300–800 words.'
+			icon: 'page',
+			about: 'Beginning, middle and end, in 300 to 800 words',
+			placeholder: 'Tell the whole story in prose, including how it ends.'
 		},
 		{
 			id: 'treatment',
 			label: 'Treatment',
-			placeholder: 'Full narrative prose. Scene by scene, every beat written out.'
+			icon: 'steps',
+			about: 'Scene by scene, every beat',
+			placeholder: 'Walk through the film scene by scene, in the present tense.'
 		},
 		{
 			id: 'narrative',
 			label: 'Narrative',
-			placeholder: 'Full-length story. Write freely — no formatting constraints, no element types.'
+			icon: 'book',
+			about: 'The full story, written freely',
+			placeholder: 'Write it as a story. There is no format to follow here.'
 		}
 	];
 
-	function initialTab(): StoryField {
+	// Come back to the stage that was open last time
+	const TAB_KEY = 'scriptty-story-tab';
+	function initialStage(): StoryField {
 		if (typeof localStorage === 'undefined') return 'idea';
-		const stored = localStorage.getItem('scriptty-story-tab');
-		if (
-			stored === 'idea' ||
-			stored === 'synopsis' ||
-			stored === 'treatment' ||
-			stored === 'narrative'
-		) {
-			return stored;
-		}
-		return 'idea';
+		const stored = localStorage.getItem(TAB_KEY);
+		return stages.find((s) => s.id === stored)?.id ?? 'idea';
 	}
-
-	let activeTab = $state<StoryField>(initialTab());
-
+	let active = $state<StoryField>(initialStage());
 	$effect(() => {
-		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem('scriptty-story-tab', activeTab);
-		}
+		if (typeof localStorage !== 'undefined') localStorage.setItem(TAB_KEY, active);
 	});
+	let stage = $derived(stages.find((s) => s.id === active) ?? stages[0]);
 
-	// Derived story data — reads from the active story (series → active episode,
-	// film → top-level) so Story Mode edits stay in sync with the editor.
-	let idea = $derived(documentStore.activeStory?.idea ?? '');
-	let synopsis = $derived(documentStore.activeStory?.synopsis ?? '');
-	let treatment = $derived(documentStore.activeStory?.treatment ?? '');
-	let narrative = $derived(documentStore.activeStory?.narrative ?? '');
-
-	function fieldValue(field: StoryField): string {
-		if (field === 'idea') return idea;
-		if (field === 'synopsis') return synopsis;
-		if (field === 'treatment') return treatment;
-		return narrative;
+	// Reads the active story: the film's, or the open episode's in a series
+	let story = $derived(documentStore.activeStory);
+	function textOf(field: StoryField): string {
+		return story?.[field] ?? '';
 	}
-
-	function updateField(field: StoryField, value: string) {
+	function update(field: StoryField, value: string) {
 		const s = documentStore.activeStory;
 		if (s) {
 			s[field] = value;
 			documentStore.markDirty();
 		}
 	}
+	function wordsIn(field: StoryField): number {
+		return textOf(field).trim().split(/\s+/).filter(Boolean).length;
+	}
 
-	/**
-	 * Handle keydown on any story textarea — intercepts keys for Malayalam input
-	 * and Ctrl+Space mode toggle.
-	 */
-	function handleKeydown(event: KeyboardEvent, field: StoryField) {
-		// Ctrl+Space — toggle English/Malayalam
-		if (event.ctrlKey && event.code === 'Space') {
-			event.preventDefault();
-			inputManager.toggle();
-			return;
-		}
+	// Up and Down move between the stages, as in any set of tabs
+	let tabsEl = $state<HTMLDivElement | null>(null);
+	function handleTabKey(event: KeyboardEvent) {
+		const at = stages.findIndex((s) => s.id === active);
+		let next: number;
+		if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (at + 1) % stages.length;
+		else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft')
+			next = (at + stages.length - 1) % stages.length;
+		else return;
+		event.preventDefault();
+		active = stages[next].id;
+		tabsEl?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+	}
 
-		// Don't intercept keys with Cmd/Ctrl modifiers (save, undo, select all, etc.)
-		if (event.metaKey || event.ctrlKey) return;
-
-		// Reset Mozhi buffer on word boundaries and navigation keys
-		if (
-			[
-				'Space',
-				'Enter',
-				'Backspace',
-				'Delete',
-				'ArrowLeft',
-				'ArrowRight',
-				'ArrowUp',
-				'ArrowDown',
-				'Home',
-				'End'
-			].includes(event.code)
-		) {
-			inputManager.resetMozhi();
-			return;
-		}
-
-		// Malayalam input processing — only for single printable characters
-		if (inputManager.isMalayalam && event.key.length === 1 && !event.altKey) {
-			const result = inputManager.processKey(event.key);
-			if (result !== null && activeTextarea) {
-				event.preventDefault();
-
-				const ta = activeTextarea;
-				const start = ta.selectionStart;
-				const end = ta.selectionEnd;
-				const value = ta.value;
-
-				const deleteFrom = start - result.deleteBack;
-				const newValue = value.substring(0, deleteFrom) + result.text + value.substring(end);
-
-				ta.value = newValue;
-				const newCursorPos = deleteFrom + result.text.length;
-				ta.selectionStart = newCursorPos;
-				ta.selectionEnd = newCursorPos;
-
-				updateField(field, newValue);
-				autoGrow(ta);
-			}
-		}
+	/** Keep the text box as tall as its text. CSS `field-sizing` would do this
+	 *  but not every system WebView has it. */
+	function autoGrow(node: HTMLTextAreaElement, _value: string) {
+		const fit = () => {
+			node.style.height = 'auto';
+			node.style.height = `${node.scrollHeight}px`;
+		};
+		queueMicrotask(fit);
+		window.addEventListener('resize', fit);
+		return { update: fit, destroy: () => window.removeEventListener('resize', fit) };
 	}
 </script>
 
 <div class="story-mode">
-	<div class="story-editor">
-		<div class="story-editor-inner">
-			<div class="page" style="--editor-font-ml: '{fontFamily}'">
-				<header class="story-masthead">
-					<h1 class="display-title">Story</h1>
-				</header>
-				<div class="tab-bar" role="tablist" aria-label="Story sections">
-					{#each tabs as tab (tab.id)}
-						<button
-							type="button"
-							role="tab"
-							class="tab"
-							class:active={activeTab === tab.id}
-							aria-selected={activeTab === tab.id}
-							onclick={() => {
-								activeTab = tab.id;
-							}}
+	<div class="desk">
+		<div
+			class="stages"
+			role="tablist"
+			tabindex="-1"
+			aria-label="Story sections"
+			bind:this={tabsEl}
+			onkeydown={handleTabKey}
+		>
+			{#each stages as s (s.id)}
+				{@const count = wordsIn(s.id)}
+				<button
+					type="button"
+					role="tab"
+					id="story-tab-{s.id}"
+					class="stage"
+					class:active={active === s.id}
+					class:written={count > 0}
+					aria-selected={active === s.id}
+					aria-controls="story-page"
+					tabindex={active === s.id ? 0 : -1}
+					onclick={() => (active = s.id)}
+				>
+					<span class="mark"><Icon name={s.icon} size={18} /></span>
+					<span class="words">
+						<span class="label">{s.label}</span>
+						<span class="count"
+							>{count === 0
+								? 'Not started'
+								: `${count.toLocaleString('en-IN')} ${count === 1 ? 'word' : 'words'}`}</span
 						>
-							<span class="tab-label">{tab.label}</span>
-						</button>
-					{/each}
-				</div>
-				{#each tabs as tab (tab.id)}
-					{#if activeTab === tab.id}
-						<div class="story-section" role="tabpanel">
-							<textarea
-								class="story-textarea"
-								placeholder={tab.placeholder}
-								value={fieldValue(tab.id)}
-								use:autoGrowAction
-								oninput={(e: Event) => {
-									const ta = e.target as HTMLTextAreaElement;
-									updateField(tab.id, ta.value);
-									autoGrow(ta);
-								}}
-								onkeydown={(e: KeyboardEvent) => handleKeydown(e, tab.id)}
-								onfocus={(e: FocusEvent) => {
-									activeTextarea = e.target as HTMLTextAreaElement;
-								}}></textarea>
-							{#if !fieldValue(tab.id)}
-								<div class="empty-drawing"><Spot name="page" width={190} /></div>
-							{/if}
-						</div>
-					{/if}
-				{/each}
-			</div>
+					</span>
+				</button>
+			{/each}
 		</div>
+
+		<div class="page" id="story-page" role="tabpanel" aria-labelledby="story-tab-{active}">
+			<h1 class="display-title">{stage.label}</h1>
+			<p class="about">{stage.about}</p>
+			{#key active}
+				<textarea
+					class="prose"
+					class:lead={active === 'idea'}
+					aria-label={stage.label}
+					placeholder={stage.placeholder}
+					value={textOf(active)}
+					use:autoGrow={textOf(active)}
+					oninput={(e) => update(active, e.currentTarget.value)}
+					onkeydown={typeMalayalam}></textarea>
+			{/key}
+		</div>
+
+		<!-- The idea stays in view while the longer stages are written -->
+		<aside class="reminder">
+			{#if active !== 'idea' && textOf('idea').trim()}
+				<h2><Icon name="bulb" size={14} />Your idea</h2>
+				<p>{textOf('idea')}</p>
+			{/if}
+		</aside>
 	</div>
 </div>
 
 <style>
-	/* Mirrors the writing view's geometry exactly — see Editor.svelte
-     `.editor-wrapper / .editor-scroll / .editor-with-annotations /
-     .editor-container / .ProseMirror`. Story view is a textarea instead
-     of a contenteditable, but the page card and scroll behavior should
-     feel identical, so the writer's eye doesn't lose its place when
-     switching tabs. */
 	.story-mode {
-		position: relative;
+		flex: 1;
 		width: 100%;
 		height: 100%;
-		flex: 1;
-		display: flex;
-		flex-direction: column;
+		overflow: hidden auto;
 		background: var(--surface-base);
-		overflow: hidden;
 	}
-
-	.story-editor {
-		flex: 1;
-		overflow-y: auto;
-		overflow-x: hidden;
-		background: var(--surface-base);
+	/* The page is where the script page is, so nothing jumps between views */
+	.desk {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--page-width) minmax(0, 1fr);
+		align-items: start;
+		min-height: 100%;
 		padding: 40px 0;
 	}
 
-	/* Flex-centered page wrapper — `min-height: 100%` keeps the page
-     vertically anchored to the visible scroll area when content is short. */
-	.story-editor-inner {
+	.stages {
+		position: sticky;
+		top: 64px;
+		justify-self: end;
+		display: flex;
+		flex-direction: column;
+		width: 212px;
+		margin-right: 28px;
+	}
+	.stage {
 		position: relative;
 		display: flex;
-		justify-content: center;
-		align-items: flex-start;
-		min-height: 100%;
-		padding: 0 20px;
+		align-items: center;
+		gap: 14px;
+		padding: 10px 12px 10px 8px;
+		border: none;
+		border-radius: var(--radius-lg);
+		background: none;
+		color: var(--text-secondary);
+		font-family: var(--ui-font);
+		text-align: left;
+		cursor: pointer;
+	}
+	.stage:hover {
+		background: var(--surface-hover);
+	}
+	/* The thread from one stage to the next */
+	.stage:not(:last-child)::after {
+		content: '';
+		position: absolute;
+		top: calc(50% + 24px);
+		left: 28px;
+		width: 2px;
+		height: calc(100% - 48px);
+		min-height: 14px;
+		border-radius: 1px;
+		background: var(--border-medium);
+	}
+	.stage.written:not(:last-child)::after {
+		background: var(--accent);
+	}
+	.stage + .stage {
+		margin-top: 14px;
+	}
+	.mark {
+		display: grid;
+		place-items: center;
+		flex: 0 0 42px;
+		height: 42px;
+		border: 2px solid var(--border-medium);
+		border-radius: 50%;
+		background: var(--surface-base);
+		color: var(--text-muted);
+	}
+	.stage.written .mark {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.stage.active .mark {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--text-on-accent);
+	}
+	.words {
+		display: flex;
+		flex-direction: column;
+	}
+	.label {
+		font-family: var(--display-font);
+		font-size: 16px;
+		line-height: 1.4;
+	}
+	.stage.active .label {
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+	.count {
+		font-size: 12px;
+		color: var(--text-muted);
 	}
 
-	/* Fixed 680px wide column matching the writing view. */
 	.page {
-		flex: 0 0 680px;
-		max-width: 680px;
-		min-width: 0;
-		/* Same generous min-height as .ProseMirror so the page feels like a
-       full sheet from the start; grows naturally as the textarea grows. */
-		min-height: 2000px;
-		background-color: var(--page-bg);
+		min-height: calc(100vh - 146px);
+		padding: 64px 72px 40vh;
 		border-radius: 2px;
+		background: var(--page-bg);
+		color: var(--text-on-page);
 		box-shadow:
 			inset 0 1px 0 var(--page-edge-highlight),
 			0 1px 2px var(--page-shadow-close),
 			0 12px 32px var(--page-shadow);
-		/* 60vh bottom padding mirrors .ProseMirror — the cursor always has
-       a generous breathing margin below; typing never reaches the page edge. */
-		padding: 60px 72px 60vh;
-		box-sizing: border-box;
 	}
-
-	.story-masthead {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		margin-bottom: 22px;
-		padding-bottom: 18px;
-		border-bottom: 1px solid var(--border-subtle);
-		text-align: center;
+	.page .display-title {
+		font-size: 30px;
 		color: var(--text-on-page);
 	}
-
-	.tab-bar {
-		display: flex;
-		gap: 18px;
-		margin: 0 0 24px;
-		padding-bottom: 0;
-		justify-content: center;
+	.about {
+		margin: 2px 0 32px;
+		font-size: 13px;
+		color: var(--text-on-page-muted);
 	}
-
-	.tab {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		border: none;
-		background: transparent;
-		padding: 8px 12px;
-		margin-bottom: -1px;
-		cursor: pointer;
-		border-bottom: 2px solid transparent;
-		transition:
-			color 120ms ease,
-			border-color 120ms ease;
-	}
-
-	.tab-label {
-		font-family: var(--ui-font);
-		font-size: 12px;
-		font-weight: 700;
-		color: var(--text-muted);
-		line-height: 1;
-		transition: color 120ms ease;
-	}
-
-	/* Use --text-on-page so hover stays legible on the cream page background
-     in dark mode — --text-primary is off-white and disappears there. */
-	.tab:hover .tab-label {
-		color: var(--text-on-page);
-	}
-
-	.tab.active {
-		border-bottom-color: var(--accent);
-	}
-
-	.tab.active .tab-label {
-		color: var(--accent);
-	}
-
-	.story-section {
-		display: block;
-	}
-
-	/* JS-driven auto-grow (autoGrow / autoGrowAction) keeps the textarea
-     sized to its content. The textarea sits inside the page's padding,
-     so long entries push the page taller, the outer scrolls, and the
-     cursor stays inside the page card. `overflow-wrap: anywhere` breaks
-     unbreakable runs (long Malayalam conjuncts, URLs) so the page never
-     produces a horizontal scrollbar.
-     Body font — Courier Prime first for Latin, Malayalam font falls back
-     per-glyph so mixed-script prose still shapes correctly. */
-	.story-textarea {
+	/* Prose, not script: the writer's own font at a reading size */
+	.prose {
 		display: block;
 		width: 100%;
-		/* Two lines of placeholder breathing room before any input. */
-		min-height: 2.8em;
-		font-size: 14px;
-		line-height: 1.6;
-		color: var(--text-on-page);
-		background: transparent;
-		border: none;
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		resize: none;
-		box-sizing: border-box;
+		min-height: 200px;
 		padding: 0;
+		border: none;
+		outline: none;
+		resize: none;
 		overflow: hidden;
 		overflow-wrap: anywhere;
-		word-break: break-word;
+		background: none;
+		color: var(--text-on-page);
+		font-family: var(--display-font);
+		font-size: calc(16px * var(--page-scale));
+		line-height: 1.85;
+	}
+	.prose.lead {
+		font-size: calc(21px * var(--page-scale));
+		line-height: 1.7;
+	}
+	.prose::placeholder {
+		color: var(--text-on-page-muted);
+		opacity: 1;
 	}
 
-	.story-textarea:focus {
-		outline: none;
+	.reminder {
+		position: sticky;
+		top: 104px;
+		max-width: 250px;
+		margin-left: 28px;
 	}
-
-	.story-textarea::placeholder {
+	.reminder h2 {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-bottom: 6px;
+		font-size: 12px;
+		font-weight: 600;
 		color: var(--text-muted);
 	}
-
-	.empty-drawing {
-		display: flex;
-		justify-content: center;
-		margin-top: 72px;
-		color: var(--text-on-page);
-		pointer-events: none;
+	.reminder p {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 12;
+		line-clamp: 12;
+		font-family: var(--display-font);
+		font-size: 14px;
+		line-height: 1.7;
+		white-space: pre-line;
+		color: var(--text-secondary);
 	}
-	.empty-drawing :global(.spot) {
-		color: inherit;
+
+	/* Narrower windows: the stages go above the page */
+	@media (max-width: 1180px) {
+		.desk {
+			grid-template-columns: minmax(0, 680px);
+			justify-content: center;
+			gap: 20px;
+			padding: 24px 20px;
+		}
+		.stages {
+			position: static;
+			justify-self: stretch;
+			flex-direction: row;
+			width: auto;
+			margin: 0;
+		}
+		.stage {
+			flex: 1;
+			gap: 10px;
+			padding: 6px 8px;
+		}
+		.stage + .stage {
+			margin: 0;
+		}
+		.stage:not(:last-child)::after {
+			display: none;
+		}
+		.mark {
+			flex-basis: 36px;
+			height: 36px;
+		}
+		.reminder {
+			display: none;
+		}
 	}
 </style>

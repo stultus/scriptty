@@ -3,6 +3,10 @@
 	import { themeStore } from '$lib/stores/themeStore.svelte';
 	import { InputModeManager } from '$lib/editor/input/InputModeManager';
 	import { focusTrap } from '$lib/actions/focusTrap';
+	import Icon from './Icon.svelte';
+	import InputMark from './InputMark.svelte';
+	import Keys from './guide/Keys.svelte';
+	import TeaShopScene from './illustrations/TeaShopScene.svelte';
 
 	let {
 		open = $bindable(false),
@@ -14,22 +18,27 @@
 
 	const inputManager = InputModeManager.getInstance();
 
-	// We sync local state when the modal opens, just in case
-	// it was changed via keyboard shortcuts (like Ctrl+Space).
 	let currentMode = $state<'ENGLISH' | 'MALAYALAM'>(
 		inputManager.isMalayalam ? 'MALAYALAM' : 'ENGLISH'
 	);
 	let currentScheme = $state<'inscript1' | 'inscript2' | 'mozhi'>(inputManager.scheme);
-	let schemeDropdownOpen = $state(false);
 
+	// The menu and Ctrl+Space can change these while the window is open
 	$effect(() => {
-		if (open) {
+		const read = () => {
 			currentMode = inputManager.isMalayalam ? 'MALAYALAM' : 'ENGLISH';
 			currentScheme = inputManager.scheme;
-		}
+		};
+		read();
+		return inputManager.subscribe(read);
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
+		if (event.ctrlKey && event.code === 'Space') {
+			event.preventDefault();
+			inputManager.toggle();
+			return;
+		}
 		if (event.key === 'Escape') {
 			open = false;
 		}
@@ -54,7 +63,64 @@
 		inputManager.setScheme(scheme);
 		currentScheme = scheme;
 	}
+
+	const SCHEMES = [
+		{ id: 'mozhi', name: 'Mozhi', about: 'Type it as it sounds' },
+		{ id: 'inscript2', name: 'Inscript 2', about: 'The standard layout' },
+		{ id: 'inscript1', name: 'Inscript 1', about: 'The older layout' }
+	] as const;
+	const FONTS = [
+		{ id: 'manjari', name: 'Manjari', family: 'Manjari' },
+		{ id: 'noto-sans-malayalam', name: 'Noto Sans', family: 'Noto Sans Malayalam' }
+	] as const;
+
+	// Font, text size and scene numbers belong to the open script
+	let settings = $derived(documentStore.activeSettings);
+	let textSize = $derived(settings?.editor_font_size ?? 14);
+	let firstScene = $derived(settings?.scene_number_start ?? 1);
+	let showCast = $derived(settings?.show_characters_below_header === true);
+	let fontFamily = $derived(
+		FONTS.find((f) => f.id === documentStore.currentFont)?.family ?? 'Manjari'
+	);
+
+	function setTextSize(size: number) {
+		if (settings && size >= 10 && size <= 18) {
+			settings.editor_font_size = size;
+			documentStore.markDirty();
+		}
+	}
+	function setFirstScene(number: number) {
+		if (settings && number >= 1 && number <= 9999) {
+			settings.scene_number_start = number;
+			documentStore.markDirty();
+			documentStore.refreshLists();
+		}
+	}
+	function toggleCast() {
+		if (settings) {
+			settings.show_characters_below_header = !settings.show_characters_below_header;
+			documentStore.markDirty();
+		}
+	}
+	function toggleAnnotations() {
+		showAnnotations = !showAnnotations;
+		localStorage.setItem('scriptty-annotations', String(showAnnotations));
+	}
 </script>
+
+{#snippet toggle(name: string, about: string, on: boolean, flip: () => void)}
+	<div class="row">
+		<div class="words"><span>{name}</span><small>{about}</small></div>
+		<button
+			type="button"
+			class="switch"
+			role="switch"
+			aria-checked={on}
+			aria-label={name}
+			onclick={flip}><span></span></button
+		>
+	</div>
+{/snippet}
 
 {#if open}
 	<div
@@ -63,659 +129,515 @@
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="settings-title"
 		tabindex="-1"
 	>
-		<div class="modal-card" use:focusTrap>
-			<div class="modal-header">
-				<div class="modal-header-text">
-					<h2 class="display-title">Settings</h2>
-				</div>
-				<button
-					class="btn-close"
-					onclick={() => {
-						open = false;
-					}}
-					aria-label="Close settings">&times;</button
-				>
+		<div class="window" class:alone={!settings} use:focusTrap>
+			<button
+				type="button"
+				class="close"
+				onclick={() => {
+					open = false;
+				}}
+				aria-label="Close settings"><Icon name="close" /></button
+			>
+
+			<div class="controls">
+				<h2 id="settings-title" class="display-title">Settings</h2>
+
+				<section>
+					<h3>Typing</h3>
+					<div class="row">
+						<div class="words">
+							<span>Language</span><small>Switch anytime with <Keys combo="Ctrl+Space" /></small>
+						</div>
+						<div class="segmented" role="group" aria-label="Language">
+							<button
+								type="button"
+								class:active={currentMode === 'ENGLISH'}
+								aria-pressed={currentMode === 'ENGLISH'}
+								onclick={() => setLanguageMode('ENGLISH')}
+								><InputMark kind="english" on={currentMode === 'ENGLISH'} />English</button
+							>
+							<button
+								type="button"
+								class:active={currentMode === 'MALAYALAM'}
+								aria-pressed={currentMode === 'MALAYALAM'}
+								onclick={() => setLanguageMode('MALAYALAM')}
+								><InputMark kind="malayalam" on={currentMode === 'MALAYALAM'} />മലയാളം</button
+							>
+						</div>
+					</div>
+					<p class="label" id="scheme-label">Malayalam keyboard</p>
+					<div class="cards three" role="radiogroup" aria-labelledby="scheme-label">
+						{#each SCHEMES as scheme (scheme.id)}
+							<button
+								type="button"
+								class="card"
+								class:on={currentScheme === scheme.id}
+								role="radio"
+								aria-checked={currentScheme === scheme.id}
+								onclick={() => setScheme(scheme.id)}
+							>
+								<InputMark kind={scheme.id} /><span>{scheme.name}</span><small>{scheme.about}</small
+								>
+							</button>
+						{/each}
+					</div>
+				</section>
+
+				{#if settings}
+					<section>
+						<h3>This script</h3>
+						<p class="label" id="font-label">Font, on screen and in exports</p>
+						<div class="cards" role="radiogroup" aria-labelledby="font-label">
+							{#each FONTS as font (font.id)}
+								<button
+									type="button"
+									class="card font"
+									class:on={documentStore.currentFont === font.id}
+									role="radio"
+									aria-checked={documentStore.currentFont === font.id}
+									onclick={() => documentStore.setFont(font.id)}
+								>
+									<b style:font-family="'{font.family}'">കഥ</b>
+									<span>{font.name}</span>
+								</button>
+							{/each}
+						</div>
+						<div class="row">
+							<div class="words">
+								<span>Text size</span><small>On screen only. PDFs keep their size.</small>
+							</div>
+							<div class="size">
+								<span class="small-a" aria-hidden="true">A</span>
+								<input
+									type="range"
+									min="10"
+									max="18"
+									step="1"
+									value={textSize}
+									oninput={(e) => setTextSize(parseInt(e.currentTarget.value, 10))}
+									aria-label="Text size"
+								/>
+								<span class="large-a" aria-hidden="true">A</span>
+							</div>
+						</div>
+						<div class="row">
+							<div class="words">
+								<span>First scene number</span><small
+									>For when you share a film with other writers</small
+								>
+							</div>
+							<input
+								class="number"
+								type="number"
+								min="1"
+								max="9999"
+								value={firstScene}
+								aria-label="First scene number"
+								onchange={(e) => {
+									setFirstScene(parseInt(e.currentTarget.value, 10));
+									e.currentTarget.value = String(firstScene);
+								}}
+							/>
+						</div>
+						{@render toggle(
+							'Characters under scene heading',
+							'Lists who speaks in the scene',
+							showCast,
+							toggleCast
+						)}
+						{@render toggle(
+							'Notes beside the page',
+							'Descriptions and notes from the scene cards',
+							showAnnotations,
+							toggleAnnotations
+						)}
+					</section>
+				{/if}
+
+				<section>
+					<h3>Look</h3>
+					<div class="cards" role="radiogroup" aria-label="Theme">
+						{#each [{ dark: false, name: 'Light' }, { dark: true, name: 'Dark' }] as look (look.name)}
+							<button
+								type="button"
+								class="card look"
+								class:on={themeStore.isDark === look.dark}
+								role="radio"
+								aria-checked={themeStore.isDark === look.dark}
+								onclick={() => {
+									if (themeStore.isDark !== look.dark) themeStore.toggle();
+								}}
+							>
+								<span class="picture" data-theme={look.dark ? 'dark' : 'light'}
+									><TeaShopScene night={look.dark} /></span
+								>
+								<span>{look.name}</span>
+							</button>
+						{/each}
+					</div>
+				</section>
 			</div>
 
-			<!-- ── Writing ─────────────────────────────────────────── -->
-			<div class="section">
-				<div class="section-title">Writing</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Language</span>
-						<span class="setting-desc">Toggle with <kbd>⌃Space</kbd></span>
-					</div>
-					<div class="segmented">
-						<button
-							class="segmented-item"
-							class:active={currentMode === 'ENGLISH'}
-							onclick={() => setLanguageMode('ENGLISH')}>English</button
-						>
-						<button
-							class="segmented-item"
-							class:active={currentMode === 'MALAYALAM'}
-							onclick={() => setLanguageMode('MALAYALAM')}>മലയാളം</button
-						>
-					</div>
-				</div>
-
-				{#if currentMode === 'MALAYALAM'}
-					<div class="setting-row">
-						<div class="setting-label">
-							<span class="setting-name">Keyboard</span>
-							<span class="setting-desc">Malayalam input scheme</span>
-						</div>
-
-						<div class="custom-select-container">
-							<button
-								class="scheme-select"
-								onclick={() => (schemeDropdownOpen = !schemeDropdownOpen)}
-								aria-haspopup="listbox"
-								aria-expanded={schemeDropdownOpen}
+			{#if settings}
+				<!-- A page that shows each choice as it is made -->
+				<div class="preview" aria-hidden="true">
+					<div class="desk">
+						<div class="sheet">
+							<div
+								class="page"
+								style:font-family="'Courier Prime', '{fontFamily}', monospace"
+								style:font-size="{textSize}px"
 							>
-								{currentScheme === 'mozhi'
-									? 'Mozhi Phonetic'
-									: currentScheme === 'inscript2'
-										? 'Inscript Standard'
-										: 'Inscript Legacy'}
-							</button>
-
-							{#if schemeDropdownOpen}
-								<div
-									class="dropdown-backdrop"
-									role="presentation"
-									onclick={(e) => {
-										e.stopPropagation();
-										schemeDropdownOpen = false;
-									}}
-									onkeydown={(e) => {
-										if (e.key === 'Escape') schemeDropdownOpen = false;
-									}}
-								></div>
-								<div class="custom-options" role="listbox">
-									<button
-										class="custom-option"
-										class:selected={currentScheme === 'mozhi'}
-										onclick={() => {
-											setScheme('mozhi');
-											schemeDropdownOpen = false;
-										}}>Mozhi Phonetic</button
-									>
-									<button
-										class="custom-option"
-										class:selected={currentScheme === 'inscript2'}
-										onclick={() => {
-											setScheme('inscript2');
-											schemeDropdownOpen = false;
-										}}>Inscript Standard</button
-									>
-									<button
-										class="custom-option"
-										class:selected={currentScheme === 'inscript1'}
-										onclick={() => {
-											setScheme('inscript1');
-											schemeDropdownOpen = false;
-										}}>Inscript Legacy</button
-									>
+								<p class="heading">
+									<i>{String(firstScene).padStart(2, '0')}</i>EXT. ചായക്കട - NIGHT
+								</p>
+								{#if showCast}<p class="cast">രമേഷ്, ബിന്ദു</p>{/if}
+								<p>മഴ. രമേഷ് നനഞ്ഞുകൊണ്ട് കടയിലേക്ക് ഓടിക്കയറുന്നു.</p>
+								<p class="who">രമേഷ്</p>
+								<p class="says">ചേച്ചീ, ഒരു ചായ.</p>
+								<p class="who">ബിന്ദു</p>
+								<p class="says">Last bus പോയി.</p>
+								<p>He looks back at the empty road.</p>
+								<p class="heading">
+									<i>{String(firstScene + 1).padStart(2, '0')}</i>INT. ബസ് - NIGHT
+								</p>
+								{#if showCast}<p class="cast">കണ്ടക്ടർ</p>{/if}
+								<p>ഒഴിഞ്ഞ സീറ്റുകൾ. The conductor counts his change.</p>
+							</div>
+							{#if showAnnotations}
+								<div class="note">
+									<small>Notes</small>
+									Rain machine
 								</div>
 							{/if}
 						</div>
 					</div>
-				{/if}
-			</div>
-
-			<!-- ── Editor ──────────────────────────────────────────── -->
-			<div class="section">
-				<div class="section-title">Editor</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Font</span>
-						<span class="setting-desc">Used on screen and in exports</span>
-					</div>
-					<div class="segmented">
-						<button
-							class="segmented-item"
-							class:active={documentStore.currentFont === 'noto-sans-malayalam'}
-							onclick={() => documentStore.setFont('noto-sans-malayalam')}>Noto</button
-						>
-						<button
-							class="segmented-item"
-							class:active={documentStore.currentFont === 'manjari'}
-							onclick={() => documentStore.setFont('manjari')}>Manjari</button
-						>
-					</div>
 				</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">First scene number</span>
-						<span class="setting-desc">Handy when co-writing a range</span>
-					</div>
-					<input
-						class="scene-start-input"
-						type="number"
-						min="1"
-						value={documentStore.activeSettings?.scene_number_start ?? 1}
-						onchange={(e: Event) => {
-							const val = parseInt((e.target as HTMLInputElement).value, 10);
-							const s = documentStore.activeSettings;
-							if (s && val >= 1) {
-								s.scene_number_start = val;
-								documentStore.markDirty();
-							}
-						}}
-					/>
-				</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Editor text size</span>
-						<span class="setting-desc">Screen only — PDFs use fixed sizes</span>
-					</div>
-					<div class="font-size-control">
-						<input
-							type="range"
-							min="10"
-							max="18"
-							step="1"
-							value={documentStore.activeSettings?.editor_font_size ?? 14}
-							oninput={(e: Event) => {
-								const val = parseInt((e.target as HTMLInputElement).value, 10);
-								const s = documentStore.activeSettings;
-								if (s && val >= 10 && val <= 18) {
-									s.editor_font_size = val;
-									documentStore.markDirty();
-								}
-							}}
-							aria-label="Editor text size"
-						/>
-						<span class="font-size-value"
-							>{documentStore.activeSettings?.editor_font_size ?? 14}px</span
-						>
-					</div>
-				</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Characters under scene heading</span>
-						<span class="setting-desc">Auto-list speaking characters</span>
-					</div>
-					<button
-						class="switch"
-						role="switch"
-						aria-checked={documentStore.activeSettings?.show_characters_below_header === true}
-						aria-label="Show characters under scene heading"
-						onclick={() => {
-							const s = documentStore.activeSettings;
-							if (s) {
-								s.show_characters_below_header = !s.show_characters_below_header;
-								documentStore.markDirty();
-							}
-						}}><span class="switch-thumb"></span></button
-					>
-				</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Scene annotations</span>
-						<span class="setting-desc">Gutter beside the page · <kbd>⌘⇧A</kbd></span>
-					</div>
-					<button
-						class="switch"
-						role="switch"
-						aria-checked={showAnnotations}
-						aria-label="Show scene annotations"
-						onclick={() => {
-							showAnnotations = !showAnnotations;
-							localStorage.setItem('scriptty-annotations', String(showAnnotations));
-						}}><span class="switch-thumb"></span></button
-					>
-				</div>
-			</div>
-
-			<!-- ── Appearance ──────────────────────────────────────── -->
-			<div class="section">
-				<div class="section-title">Appearance</div>
-
-				<div class="setting-row">
-					<div class="setting-label">
-						<span class="setting-name">Theme</span>
-						<span class="setting-desc">Applies across the app</span>
-					</div>
-					<div class="segmented">
-						<button
-							class="segmented-item"
-							class:active={!themeStore.isDark}
-							onclick={() => {
-								if (themeStore.isDark) themeStore.toggle();
-							}}>Light</button
-						>
-						<button
-							class="segmented-item"
-							class:active={themeStore.isDark}
-							onclick={() => {
-								if (!themeStore.isDark) themeStore.toggle();
-							}}>Dark</button
-						>
-					</div>
-				</div>
-			</div>
+			{/if}
 		</div>
 	</div>
 {/if}
 
 <style>
-	/* Popover, not a centered modal — anchored to the gear in the status
-     bar. Sits below the modal layer so a real modal opened from inside
-     SettingsModal correctly overlays it (see #108 architecture rule). */
+	.three .card :global(svg) {
+		margin-bottom: 6px;
+	}
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
-		z-index: var(--popover-z);
-		/* Invisible backdrop just for capturing outside clicks */
+		z-index: var(--modal-z);
+		display: grid;
+		place-items: center;
+		background: var(--backdrop);
+		backdrop-filter: var(--backdrop-blur);
 	}
-
-	.modal-card {
-		position: absolute;
-		/* Clamp both axes to viewport — on short windows the 48px safe area at
-       top + 40px above the gear stays respected; on narrow windows the card
-       shrinks instead of clipping off-screen. */
-		bottom: 40px;
-		left: 16px;
-		max-width: min(320px, calc(100vw - 32px));
-		width: 320px;
-		max-height: calc(100vh - 88px);
+	.window {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 42%;
+		width: min(1040px, 100vw - 48px);
+		height: min(800px, 100vh - 48px);
+		overflow: hidden;
+		border-radius: 20px;
 		background: var(--surface-float);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
-		padding: 14px 16px 12px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		scrollbar-gutter: stable;
-		box-shadow:
-			0 12px 32px var(--shadow-heavy),
-			0 2px 8px var(--shadow-soft);
-		animation: menu-in 120ms ease-out;
+		color: var(--text-primary);
+		box-shadow: var(--modal-shadow);
 		font-family: var(--ui-font);
-		z-index: calc(var(--popover-z) + 1);
+		animation: arrive var(--modal-anim-duration) ease-out;
 	}
-
-	/* Subtle fade at the bottom of the card hints there is more content
-     below when the settings list is taller than the viewport. The
-     pseudo-element is positioned fixed to the card's bottom so it stays
-     visible while the user scrolls internal content. */
-	.modal-card::after {
-		content: '';
-		position: sticky;
-		display: block;
-		bottom: -14px;
-		left: 0;
-		right: 0;
-		height: 14px;
-		margin: 0 -16px -12px -16px;
-		background: linear-gradient(to top, var(--surface-float) 20%, transparent);
-		pointer-events: none;
+	.window.alone {
+		grid-template-columns: 1fr;
+		width: min(620px, 100vw - 48px);
+		height: auto;
+		max-height: calc(100vh - 48px);
 	}
-
-	.modal-card::-webkit-scrollbar {
-		width: 8px;
-	}
-
-	.modal-card::-webkit-scrollbar-thumb {
-		background: var(--border-medium);
-		border-radius: var(--radius-sm);
-		border: 2px solid var(--surface-float);
-	}
-
-	.modal-card::-webkit-scrollbar-thumb:hover {
-		background: var(--text-muted);
-	}
-
-	.modal-card::-webkit-scrollbar {
-		width: 8px;
-	}
-
-	.modal-card::-webkit-scrollbar-thumb {
-		background: var(--border-medium);
-		border-radius: var(--radius-sm);
-		border: 2px solid var(--surface-float);
-	}
-
-	.modal-card::-webkit-scrollbar-thumb:hover {
-		background: var(--text-muted);
-	}
-
-	@keyframes menu-in {
+	@keyframes arrive {
 		from {
 			opacity: 0;
-			transform: translateY(6px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
+			transform: scale(0.98);
 		}
 	}
-
-	.modal-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin: -2px -4px 12px -4px;
-		padding: 0 4px 12px 4px;
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.modal-header-text {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 0;
-	}
-
-	.modal-header h2 {
-		margin: 0;
-		font-size: 13px;
-		color: var(--text-primary);
-		font-weight: 600;
-	}
-
-	.btn-close {
-		width: 26px;
-		height: 26px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+	.close {
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
 		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 18px;
-		line-height: 1;
+		border-radius: 10px;
+		background: var(--surface-float);
+		color: var(--text-secondary);
 		cursor: pointer;
-		transition:
-			background 100ms ease,
-			color 100ms ease;
 	}
-
-	.btn-close:hover {
+	.close:hover {
 		background: var(--surface-hover);
 		color: var(--text-primary);
 	}
+	button {
+		font-family: inherit;
+	}
 
-	.section {
+	.controls {
+		display: flex;
+		flex-direction: column;
+		gap: 32px;
+		overflow-y: auto;
+		padding: 32px 36px 40px;
+	}
+	.controls .display-title {
+		font-size: 30px;
+	}
+	section {
 		display: flex;
 		flex-direction: column;
 	}
-
-	.section + .section {
-		margin-top: 6px;
-		padding-top: 10px;
-		border-top: 1px solid var(--border-subtle);
+	h3 {
+		margin-bottom: 6px;
+		font: 700 18px/1.4 var(--display-font);
 	}
-
-	.section-title {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		margin: 2px 0 8px 0;
-	}
-
-	.setting-row {
+	.row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
-		padding: 6px 0;
+		gap: 20px;
+		min-height: 60px;
 	}
-
-	.setting-label {
+	.words {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-		min-width: 0;
-		flex: 1;
-	}
-
-	.setting-name {
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--text-primary);
-		line-height: 1.3;
-	}
-
-	.setting-desc {
-		font-size: 11px;
-		color: var(--text-muted);
-		line-height: 1.3;
-	}
-
-	/* kbd matches the HelpModal vocabulary — Courier Prime, 2px bottom
-     border for the physical-key feel. */
-	.setting-desc kbd {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 11px;
-		background: var(--surface-elevated);
-		border: 1px solid var(--border-medium);
-		border-bottom-width: 2px;
-		border-radius: var(--radius-sm);
-		padding: 1px 5px;
-		color: var(--text-secondary);
+		font-size: 14px;
 		font-weight: 600;
-		letter-spacing: 0.02em;
-		white-space: nowrap;
 	}
-
+	small {
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--text-secondary);
+	}
+	.label {
+		margin: 6px 0 8px;
+		font-size: 13px;
+		color: var(--text-secondary);
+	}
 	.segmented {
 		display: flex;
-		background: var(--surface-base);
-		border-radius: var(--radius-sm);
-		padding: 2px;
-		gap: 1px;
-		border: 1px solid var(--border-subtle);
-		width: 140px;
 		flex-shrink: 0;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--surface-hover);
 	}
-
-	.segmented-item {
-		flex: 1;
-		text-align: center;
-		padding: 4px 0;
-		border-radius: var(--radius-sm);
+	.segmented button {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 14px 0 7px;
 		border: none;
-		font-size: 11px;
-		font-weight: 500;
-		font-family: var(--ui-font);
-		color: var(--text-muted);
-		background: transparent;
-		cursor: pointer;
-		transition:
-			background 100ms,
-			color 100ms;
-	}
-
-	.segmented-item:hover {
+		border-radius: 8px;
+		background: none;
 		color: var(--text-secondary);
-	}
-
-	.segmented-item.active {
-		background: var(--surface-elevated);
-		color: var(--text-primary);
-		box-shadow: 0 1px 2px var(--shadow-soft);
-	}
-
-	/* iOS-style switch for true boolean settings. Named options stay on the
-     segmented control so Light/Dark and English/മലയാളം still read as choices,
-     not states. */
-	.switch {
-		position: relative;
-		width: 36px;
-		height: 20px;
-		border-radius: 999px;
-		border: 1px solid var(--border-subtle);
-		background: var(--surface-base);
+		font-size: 13px;
+		font-weight: 600;
 		cursor: pointer;
-		padding: 0;
-		flex-shrink: 0;
-		transition:
-			background 140ms ease,
-			border-color 140ms ease;
 	}
-
-	.switch[aria-checked='true'] {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-
-	.switch-thumb {
-		position: absolute;
-		top: 1px;
-		left: 1px;
-		width: 16px;
-		height: 16px;
-		border-radius: 50%;
+	.segmented .active {
 		background: var(--surface-float);
-		box-shadow: 0 1px 3px var(--shadow-soft);
-		transition: transform 140ms ease;
-	}
-
-	.switch[aria-checked='true'] .switch-thumb {
-		transform: translateX(16px);
-		background: var(--text-on-accent);
-	}
-
-	.switch:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
-	.scene-start-input {
-		width: 72px;
-		flex-shrink: 0;
-		background: var(--surface-base);
 		color: var(--text-primary);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		padding: 5px 8px;
-		font-size: 12px;
-		font-family: inherit;
-		text-align: center;
-		outline: none;
-		transition: border-color 100ms ease;
+		box-shadow: 0 1px 3px var(--shadow-medium);
 	}
-
-	.scene-start-input:focus {
+	.cards {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+		margin-bottom: 6px;
+	}
+	.three {
+		grid-template-columns: repeat(3, 1fr);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		padding: 12px 14px;
+		border: 2px solid var(--border-subtle);
+		border-radius: 14px;
+		background: none;
+		color: var(--text-primary);
+		font-size: 14px;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+	.card:hover {
+		border-color: var(--border-medium);
+	}
+	.card.on {
 		border-color: var(--accent);
+		background: var(--accent-muted);
 	}
-
-	/* ─── Editor font-size slider (#123) ─── */
-	.font-size-control {
+	.font {
+		flex-direction: row;
+		align-items: center;
+		gap: 16px;
+	}
+	.font b {
+		font-size: 28px;
+		line-height: 1.5;
+	}
+	.look {
+		overflow: hidden;
+		padding: 0 0 10px;
+	}
+	.look > span:last-child {
+		padding: 10px 14px 0;
+	}
+	.picture {
+		display: flex;
+		align-items: flex-end;
+		height: 104px;
+		overflow: hidden;
+		background: var(--sky);
+		color: var(--line);
+	}
+	.size {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		flex-shrink: 0;
 	}
-
-	.font-size-control input[type='range'] {
-		width: 110px;
+	.size input {
+		width: 150px;
 		accent-color: var(--accent);
 	}
-
-	.font-size-value {
-		width: 36px;
-		text-align: right;
-		font-size: 12px;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
+	.small-a {
+		font-size: 13px;
 	}
-
-	.scheme-select {
-		appearance: none;
-		background: var(--surface-base)
-			url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
-			no-repeat right 6px center / 12px;
-		color: var(--text-primary);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		padding: 4px 24px 4px 8px;
-		font-size: 12px;
-		font-weight: 500;
-		font-family: inherit;
-		outline: none;
-		cursor: pointer;
-		width: 140px;
-		text-align: left;
+	.large-a {
+		font-size: 21px;
 	}
-
-	.custom-select-container {
-		position: relative;
-	}
-
-	/* Dropdown sits above the SettingsModal popover (which sits above the
-     dropdown-backdrop, which sits above SettingsModal's own backdrop). */
-	.dropdown-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: calc(var(--popover-z) + 2);
-	}
-
-	.custom-options {
-		position: absolute;
-		bottom: calc(100% + 4px);
-		right: 0;
-		width: 160px;
-		background: var(--surface-elevated);
+	.number {
+		width: 84px;
+		height: 38px;
+		padding: 0 12px;
 		border: 1px solid var(--border-medium);
-		border-radius: var(--radius-sm);
-		box-shadow: 0 4px 16px var(--shadow-soft);
-		padding: 4px;
-		z-index: calc(var(--popover-z) + 3);
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		animation: menu-up 100ms ease-out;
-		transform-origin: bottom center;
-	}
-
-	@keyframes menu-up {
-		from {
-			opacity: 0;
-			transform: translateY(4px) scale(0.98);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0) scale(1);
-		}
-	}
-
-	.custom-option {
-		background: transparent;
-		border: none;
-		padding: 6px 10px;
-		text-align: left;
-		font-size: 12px;
-		font-family: var(--ui-font);
-		color: var(--text-secondary);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		transition:
-			background 100ms,
-			color 100ms;
-	}
-
-	.custom-option:hover {
-		background: var(--surface-hover);
+		border-radius: 10px;
+		background: var(--surface-base);
 		color: var(--text-primary);
+		font: 600 14px var(--ui-font);
+	}
+	.switch {
+		flex-shrink: 0;
+		width: 42px;
+		height: 24px;
+		padding: 3px;
+		border: none;
+		border-radius: 12px;
+		background: var(--border-strong);
+		cursor: pointer;
+	}
+	.switch span {
+		display: block;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: var(--surface-float);
+		transition: transform var(--motion-base) ease;
+	}
+	.switch[aria-checked='true'] {
+		background: var(--accent);
+	}
+	.switch[aria-checked='true'] span {
+		transform: translateX(18px);
 	}
 
-	.custom-option.selected {
-		background: var(--accent-muted);
-		color: var(--accent);
-		font-weight: 500;
+	.preview {
+		overflow: hidden;
+		background: var(--sky);
+	}
+	.desk {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+		padding: 64px 28px 32px;
+	}
+	.sheet {
+		display: flex;
+		justify-content: center;
+		gap: 14px;
+		width: 100%;
+	}
+	/* A whole A4 page */
+	.page {
+		position: relative;
+		flex: 0 1 330px;
+		aspect-ratio: 1 / 1.414;
+		min-width: 0;
+		overflow: hidden;
+		padding: 38px 38px 0;
+		border-radius: 2px;
+		background: var(--page-bg);
+		color: var(--text-on-page);
+		box-shadow: 0 10px 30px var(--shadow-medium);
+		line-height: 1.6;
+	}
+	.page::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: 56px;
+		background: linear-gradient(transparent, var(--page-bg) 75%);
+	}
+	.page p {
+		margin-bottom: 1em;
+	}
+	.page .heading {
+		position: relative;
+		font-weight: 700;
+	}
+	.heading:not(:first-child) {
+		margin-top: 2em;
+	}
+	.heading i {
+		position: absolute;
+		left: -1.95em;
+		color: var(--page-night);
+		font-style: normal;
+	}
+	.page .cast {
+		margin-top: -0.8em;
+		font-size: 0.85em;
+		color: var(--text-on-page-muted);
+	}
+	.who {
+		font-weight: 700;
+	}
+	.page .who {
+		margin-bottom: 0;
+	}
+	.who,
+	.says {
+		text-align: center;
+	}
+	.note {
+		flex: 0 0 58px;
+		padding-top: 38px;
+		font-size: 12px;
+		line-height: 1.4;
+		color: var(--line);
+	}
+	.note small {
+		display: block;
+		color: inherit;
+		opacity: 0.75;
+	}
+	@media (max-width: 960px) {
+		.three {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

@@ -3,6 +3,7 @@
 
 const STORAGE_KEY = 'scriptty-theme';
 type Theme = 'dark' | 'light';
+export type ThemeChoice = Theme | 'system';
 
 function getInitialTheme(): Theme {
 	if (typeof window === 'undefined') return 'dark';
@@ -13,15 +14,28 @@ function getInitialTheme(): Theme {
 
 class ThemeStore {
 	current = $state<Theme>('dark');
+	/** What the writer picked. 'system' follows the computer's own setting. */
+	choice = $state<ThemeChoice>('system');
 
 	init() {
+		const stored = localStorage.getItem(STORAGE_KEY);
+		this.choice = stored === 'dark' || stored === 'light' ? stored : 'system';
 		this.current = getInitialTheme();
 		this.apply();
+		window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+			if (this.choice === 'system') this.set('system');
+		});
 	}
 
 	toggle() {
-		this.current = this.current === 'dark' ? 'light' : 'dark';
-		localStorage.setItem(STORAGE_KEY, this.current);
+		this.set(this.current === 'dark' ? 'light' : 'dark');
+	}
+
+	set(choice: ThemeChoice) {
+		this.choice = choice;
+		if (choice === 'system') localStorage.removeItem(STORAGE_KEY);
+		else localStorage.setItem(STORAGE_KEY, choice);
+		this.current = getInitialTheme();
 		this.apply();
 	}
 

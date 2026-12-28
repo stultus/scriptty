@@ -74,6 +74,75 @@ pub struct ScreenplayMeta {
     /// must not introduce `"extra": {}` into the JSON.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, String>,
+    /// How the front page looks, if the writer chose.
+    /// `Option` means "a value or nothing". Files without it load as `None`,
+    /// and `skip_serializing_if` leaves it out of the file again on save.
+    /// A look that cannot be read is dropped, so it never keeps a script shut.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "readable_title_art"
+    )]
+    pub title_art: Option<TitleArt>,
+    /// The finished front page. The app sends it along with a PDF export.
+    /// `skip_serializing` means it is never written to the script file.
+    #[serde(default, skip_serializing)]
+    pub front_page: Option<FrontPage>,
+}
+
+/// Read the look of the front page, or `None` if the file holds something else
+/// there, such as a negative number from a hand-made file.
+/// `D: Deserializer` means "whatever is reading the file"; `'de` is the lifetime
+/// of the text being read, which serde keeps track of for us.
+fn readable_title_art<'de, D>(deserializer: D) -> Result<Option<TitleArt>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // First take the value as plain JSON, then try to turn it into a look.
+    // `.ok()` turns a failure into `None` in place of an error.
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// What the writer chose for the front page. `src/lib/titleArt.ts` knows the
+/// names and draws the picture.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TitleArt {
+    /// How the page is arranged: "poster", "cover" or "words"
+    #[serde(default)]
+    pub layout: String,
+    /// Name of the drawing, such as "hills" or "kolam"
+    #[serde(default)]
+    pub design: String,
+    /// Name of the colours, such as "monsoon"
+    #[serde(default)]
+    pub color: String,
+    /// The number the drawing is made from. The same number gives the same drawing.
+    #[serde(default)]
+    pub seed: u32,
+}
+
+/// A front page that is ready to print, as `src/lib/frontPage.ts` set it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FrontPage {
+    /// Everything that is not words, as an SVG the size of the page
+    pub art: String,
+    /// The words, line by line
+    pub lines: Vec<FrontPageLine>,
+}
+
+/// One line of text at an exact place. All distances are in points.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FrontPageLine {
+    pub text: String,
+    /// From the left edge of the page
+    pub x: f64,
+    /// From the top of the page to the line the letters stand on
+    pub y: f64,
+    pub size: f64,
+    pub bold: bool,
+    /// Such as "#16181d"
+    pub color: String,
 }
 
 /// Default draft number for `ScreenplayMeta::draft_number` when the field
@@ -101,6 +170,8 @@ impl Default for ScreenplayMeta {
             created_at: String::new(),
             updated_at: String::new(),
             extra: BTreeMap::new(),
+            title_art: None,
+            front_page: None,
         }
     }
 }
@@ -534,5 +605,18 @@ mod tests {
         let mu = json.find("Mu").expect("mu present");
         let zeta = json.find("Zeta").expect("zeta present");
         assert!(alpha < mu && mu < zeta, "expected sorted order in {json}");
+    }
+
+    #[test]
+    fn unreadable_title_art_does_not_keep_a_script_shut() {
+        for art in [r#"{"seed":-1}"#, r#"{"layout":null}"#, r#""hills""#, "null"] {
+            let json = format!(r#"{{"title":"Mazha","title_art":{art}}}"#);
+            let meta: ScreenplayMeta = serde_json::from_str(&json).unwrap();
+            assert_eq!(meta.title, "Mazha");
+            assert!(meta.title_art.is_none(), "{art}");
+        }
+        let meta: ScreenplayMeta =
+            serde_json::from_str(r#"{"title_art":{"layout":"cover","seed":7}}"#).unwrap();
+        assert_eq!(meta.title_art.unwrap().seed, 7);
     }
 }

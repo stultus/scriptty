@@ -27,13 +27,16 @@
 	} from '$lib/components/ElementIcon.svelte';
 	import WelcomeScreen from '$lib/components/WelcomeScreen.svelte';
 	import NewProjectDialog from '$lib/components/NewProjectDialog.svelte';
+	import type { TitleArt } from '$lib/titleArt';
 	import { documentStore, type AnyImportSummary } from '$lib/stores/documentStore.svelte';
 	import { addRecentFile } from '$lib/recentFiles';
 	import { editorStore } from '$lib/stores/editorStore.svelte';
-	import { themeStore } from '$lib/stores/themeStore.svelte';
+	import { themeStore, type ThemeChoice } from '$lib/stores/themeStore.svelte';
 	import { updateStore } from '$lib/stores/updateStore.svelte';
-	import { InputModeManager } from '$lib/editor/input/InputModeManager';
+	import { InputModeManager, type InputScheme } from '$lib/editor/input/InputModeManager';
 	import { toggleMark } from 'prosemirror-commands';
+	import { undo, redo } from 'prosemirror-history';
+	import { invoke } from '@tauri-apps/api/core';
 	import { screenplaySchema } from '$lib/editor/schema';
 	import { convertCurrentBlockTo } from '$lib/editor/keymap';
 
@@ -113,16 +116,135 @@
 		await openFileDialog();
 	}
 
-	async function handleCreateFilmFromDialog(title: string) {
+	async function handleCreateFilmFromDialog(title: string, art: TitleArt) {
 		showFilmDialog = false;
 		if (!(await documentStore.confirmIfDirty())) return;
-		await documentStore.newDocument(title);
+		await documentStore.newDocument(title, art);
 	}
 
-	async function handleCreateSeriesFromDialog(title: string) {
+	async function handleCreateSeriesFromDialog(title: string, art: TitleArt) {
 		showSeriesDialog = false;
 		if (!(await documentStore.confirmIfDirty())) return;
-		await documentStore.newSeries(title);
+		await documentStore.newSeries(title, art);
+	}
+
+	/** Open the find bar. It searches the script page, so show that first. */
+	function openFind(mode: 'find' | 'replace') {
+		if (!documentStore.document) return;
+		activeView = 'writing';
+		findReplaceMode = mode;
+		findReplaceOpen = true;
+	}
+
+	/** Undo and Redo from the menu. In a text box the browser keeps the history;
+	 *  on the script page the editor does. */
+	function runHistory(name: 'undo' | 'redo') {
+		const box = document.activeElement;
+		if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) {
+			document.execCommand(name);
+			return;
+		}
+		const view = editorStore.view;
+		// Cards show the script too, and scenes can be moved there
+		if (view && activeView !== 'story') (name === 'undo' ? undo : redo)(view.state, view.dispatch);
+	}
+
+	/** Bold, italic and underline from the menu */
+	function format(mark: 'bold' | 'italic' | 'underline') {
+		const view = editorStore.view;
+		if (!view || activeView !== 'writing') return;
+		toggleMark(screenplaySchema.marks[mark])(view.state, view.dispatch);
+		view.focus();
+	}
+
+	function closeWindows() {
+		showStatistics = showMetadata = showExport = showSettings = showCommandPalette = false;
+		showAbout = showHelp = showImportWizard = showFilmDialog = showSeriesDialog = false;
+	}
+
+	/** True while the title page window holds typing that is not saved yet. The
+	 *  menu bar must not throw that away. */
+	let titlePageUnsaved = $state(false);
+
+	/** Another script must not open under a title page that is still being typed:
+	 *  Save would then write the old words into the new script. */
+	async function titlePageInTheWay(): Promise<boolean> {
+		if (!titlePageUnsaved) return false;
+		await message('Save or close the title page first, then open the other script.', {
+			title: 'The title page has unsaved changes',
+			kind: 'info'
+		});
+		return true;
+	}
+
+	/** Open a window from the menu bar, in place of one that is already open */
+	function openWindow(open: () => void, needsScript = false) {
+		if (needsScript && !documentStore.document) return;
+		if (titlePageUnsaved) return;
+		closeWindows();
+		open();
+	}
+
+	// ─── Menu bar ───
+	// Items by the ids in src-tauri/src/menu.rs
+	const SCRIPT_ITEMS = [
+		'save',
+		'save-as',
+		'edit-meta',
+		'export',
+		'find',
+		'find-replace',
+		'view-writing',
+		'scene-cards',
+		'story-mode',
+		'toggle-sidebar',
+		'statistics'
+	];
+	const PAGE_ITEMS = [
+		'bold',
+		'italic',
+		'underline',
+		'outline',
+		'notes',
+		'element-type:scene_heading',
+		'element-type:action',
+		'element-type:character',
+		'element-type:dialogue',
+		'element-type:parenthetical',
+		'element-type:transition'
+	];
+	// Grey out what cannot be used now, and tick what is on
+	$effect(() => {
+		const hasScript = !!documentStore.document;
+		const onPage = hasScript && activeView === 'writing';
+		const disabled = [...(hasScript ? [] : SCRIPT_ITEMS), ...(onPage ? [] : PAGE_ITEMS)];
+		const checked = [`theme:${themeStore.choice}`, `scheme:${inputScheme}`];
+		if (isMalayalam) checked.push('malayalam');
+		if (hasScript) {
+			checked.push(
+				{ writing: 'view-writing', cards: 'scene-cards', story: 'story-mode' }[activeView]
+			);
+			if (panelOpen) checked.push('toggle-sidebar');
+		}
+		if (onPage) {
+			checked.push(`element-type:${editorStore.currentElementType}`);
+			if (showOutlinePeek) checked.push('outline');
+			if (showAnnotations) checked.push('notes');
+		}
+		invoke('update_menu', { disabled, checked }).catch((error) =>
+			console.warn('Could not update the menu bar:', error)
+		);
+	});
+
+	/** Close the script and go back to the welcome screen */
+	async function closeScript() {
+		if (!documentStore.document || titlePageUnsaved) return;
+		if (!(await documentStore.closeDocument())) return;
+		// Windows about the closed script go with it, and the next one starts fresh
+		closeWindows();
+		findReplaceOpen = false;
+		importToast = null;
+		activeView = 'writing';
 	}
 
 	const inputManager = InputModeManager.getInstance();
@@ -183,6 +305,7 @@
 	});
 
 	async function openFileDialog() {
+		if (await titlePageInTheWay()) return;
 		if (!(await documentStore.confirmIfDirty())) return;
 		const path = await open({
 			multiple: false,
@@ -219,7 +342,7 @@
 	 *  `asEpisode` selects film vs episode. Dirty-state guard runs ahead
 	 *  of the dialog for the film case (which replaces the current doc).
 	 *  (#187 / #192) */
-	async function pickAndImport(format: 'fountain' | 'fdx', asEpisode: boolean) {
+	async function pickAndImport(format: 'fountain' | 'fdx', asEpisode: boolean): Promise<boolean> {
 		if (asEpisode) {
 			if (!documentStore.document || documentStore.document.type !== 'series') {
 				const formatLabel = format === 'fdx' ? 'Final Draft' : 'Fountain';
@@ -227,10 +350,10 @@
 					`Open a Series project first — ${formatLabel} files can only be imported as episodes into an existing series.`,
 					{ title: 'No series open', kind: 'info' }
 				);
-				return;
+				return false;
 			}
 		} else {
-			if (!(await documentStore.confirmIfDirty())) return;
+			if (!(await documentStore.confirmIfDirty())) return false;
 		}
 		const path = await open({
 			multiple: false,
@@ -240,7 +363,7 @@
 					: { name: 'Fountain', extensions: ['fountain'] }
 			]
 		});
-		if (typeof path !== 'string') return;
+		if (typeof path !== 'string') return false;
 
 		let summary: AnyImportSummary | null = null;
 		if (format === 'fountain') {
@@ -255,6 +378,7 @@
 			if (result) summary = { kind: 'fdx', ...result };
 		}
 		if (summary) importToast = { summary, filename: basename(path) };
+		return true;
 	}
 
 	function toggleOutlinePeek() {
@@ -272,16 +396,31 @@
 	 *  Format → Element Type and by the command palette. */
 	function convertElement(elementType: ElementType) {
 		const view = editorStore.view;
-		if (!view) return;
+		if (!view || activeView !== 'writing') return;
 		convertCurrentBlockTo(elementType)(view.state, view.dispatch);
 		view.focus();
+	}
+
+	async function checkForUpdates() {
+		const result = await updateStore.check();
+		if (result === 'current') {
+			await message("You're on the latest version of Scriptty.", {
+				title: 'No updates available',
+				kind: 'info'
+			});
+		} else if (result === 'error') {
+			await message(
+				'Could not reach the update server. Check your internet connection and try again.',
+				{ title: 'Update check failed', kind: 'warning' }
+			);
+		}
 	}
 
 	const ELEMENTS: { type: ElementType; label: string; hint?: string; keywords: string }[] = [
 		{ type: 'scene_heading', label: 'Scene Heading', hint: '⌘1', keywords: 'slug scene' },
 		{ type: 'action', label: 'Action', hint: '⌘2', keywords: 'description' },
 		{ type: 'character', label: 'Character', hint: '⌘3', keywords: 'name cue' },
-		{ type: 'parenthetical', label: 'Parenthetical', keywords: 'wryly' },
+		{ type: 'parenthetical', label: 'Parenthetical', hint: '⌘5', keywords: 'wryly' },
 		{ type: 'dialogue', label: 'Dialogue', hint: '⌘4', keywords: 'speech' },
 		{ type: 'transition', label: 'Transition', hint: '⌘⇧T', keywords: 'cut to' }
 	];
@@ -330,10 +469,23 @@
 			hint: '⌘⇧S',
 			action: () => documentStore.saveAsDialog()
 		},
+		...(documentStore.document
+			? [
+					{
+						id: 'file.close',
+						group: 'File',
+						label: 'Close Script',
+						hint: '⌘W',
+						keywords: 'welcome home start recent',
+						action: closeScript
+					}
+				]
+			: []),
 		{
 			id: 'file.export',
 			group: 'File',
 			label: 'Export…',
+			hint: '⌘⇧E',
 			keywords: 'pdf fountain plain text hollywood indian',
 			action: () => {
 				showExport = true;
@@ -342,8 +494,8 @@
 		{
 			id: 'file.meta',
 			group: 'File',
-			label: 'Edit Metadata…',
-			keywords: 'title author director contact draft',
+			label: 'Title Page…',
+			keywords: 'metadata properties title author director contact draft',
 			action: () => {
 				showMetadata = true;
 			}
@@ -354,6 +506,7 @@
 			id: 'view.writing',
 			group: 'View',
 			label: 'Writing View',
+			hint: '⌘⇧J',
 			action: () => {
 				activeView = 'writing';
 			}
@@ -407,20 +560,14 @@
 			group: 'Edit',
 			label: 'Find…',
 			hint: '⌘F',
-			action: () => {
-				findReplaceOpen = true;
-				findReplaceMode = 'find';
-			}
+			action: () => openFind('find')
 		},
 		{
 			id: 'edit.replace',
 			group: 'Edit',
 			label: 'Find and Replace…',
 			hint: '⌘⇧H',
-			action: () => {
-				findReplaceOpen = true;
-				findReplaceMode = 'replace';
-			}
+			action: () => openFind('replace')
 		},
 		{
 			id: 'edit.stats',
@@ -467,6 +614,7 @@
 			id: 'settings.open',
 			group: 'Settings',
 			label: 'Settings…',
+			hint: '⌘,',
 			keywords: 'language font scheme theme preferences',
 			action: () => {
 				showSettings = true;
@@ -553,20 +701,7 @@
 			id: 'help.updates',
 			group: 'Help',
 			label: 'Check for Updates…',
-			action: async () => {
-				const result = await updateStore.check();
-				if (result === 'current') {
-					await message("You're on the latest version of Scriptty.", {
-						title: 'No updates available',
-						kind: 'info'
-					});
-				} else if (result === 'error') {
-					await message(
-						'Could not reach the update server. Check your internet connection and try again.',
-						{ title: 'Update check failed', kind: 'warning' }
-					);
-				}
-			}
+			action: checkForUpdates
 		}
 	]);
 
@@ -672,21 +807,29 @@
 			// Cmd+F — Open Find bar
 			if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key === 'f') {
 				event.preventDefault();
-				findReplaceOpen = true;
-				findReplaceMode = 'find';
+				openFind('find');
 				return;
 			}
 			// Cmd+Shift+H — Open Find and Replace bar
 			// (Cmd+H is macOS "Hide Window", so we use Cmd+Shift+H)
 			if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'h') {
 				event.preventDefault();
-				findReplaceOpen = true;
-				findReplaceMode = 'replace';
+				openFind('replace');
+				return;
+			}
+			// Cmd+Shift+J — back to the script page
+			if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'j') {
+				event.preventDefault();
+				activeView = 'writing';
 				return;
 			}
 			// Ctrl+\ (Mac: Cmd+\) toggles left sidebar from any view (#171).
 			// Per-view state — toggling in Cards/Story doesn't change Writing's pin.
-			if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
+			// ⌃⌘B did the same in earlier versions.
+			if (
+				((event.metaKey || event.ctrlKey) && event.key === '\\') ||
+				(event.metaKey && event.ctrlKey && event.key.toLowerCase() === 'b')
+			) {
 				event.preventDefault();
 				togglePanel();
 				return;
@@ -740,217 +883,61 @@
 		// Each custom menu item (New, Open, Save, Save As) emits an event
 		// that we handle here to call the appropriate store method.
 		(async () => {
-			track(
-				await listen('menu-new-film', async () => {
-					if (!(await documentStore.confirmIfDirty())) return;
-					showFilmDialog = true;
-				})
-			);
+			const onMenu = async <T = null,>(id: string, run: (value: T) => unknown) =>
+				track(await listen<T>(`menu-${id}`, (event) => run(event.payload)));
 
-			track(
-				await listen('menu-new-series', async () => {
-					if (!(await documentStore.confirmIfDirty())) return;
-					showSeriesDialog = true;
-				})
-			);
+			// Unsaved changes are asked about once the new project has a name
+			await onMenu('new-film', () => openWindow(() => (showFilmDialog = true)));
+			await onMenu('new-series', () => openWindow(() => (showSeriesDialog = true)));
+			await onMenu('open', openFileDialog);
+			await onMenu('import-screenplay', () => openWindow(() => (showImportWizard = true)));
+			await onMenu('save', () => documentStore.saveWithDialog());
+			await onMenu('save-as', () => documentStore.saveAsDialog());
+			await onMenu('edit-meta', () => openWindow(() => (showMetadata = true), true));
+			await onMenu('export', () => openWindow(() => (showExport = true), true));
 
-			track(
-				await listen('menu-open', async () => {
-					// Same flow as the toolbar/Welcome `openFileDialog` — handles
-					// .screenplay and .fountain via a single combined filter (#187).
-					await openFileDialog();
-				})
-			);
+			await onMenu('close-script', async () => {
+				if (documentStore.document) await closeScript();
+				else await getCurrentWindow().close();
+			});
+			// Both ask about unsaved changes before the window goes
+			const closeApp = async () => {
+				if (!(await documentStore.confirmIfDirty())) return;
+				quitConfirmed = true;
+				await getCurrentWindow().close();
+			};
+			await onMenu('close-window', closeApp);
+			await onMenu('quit', closeApp);
 
-			track(
-				await listen('menu-import-screenplay', () => {
-					showImportWizard = true;
-				})
-			);
+			await onMenu('undo', () => runHistory('undo'));
+			await onMenu('redo', () => runHistory('redo'));
+			await onMenu('find', () => openFind('find'));
+			await onMenu('find-replace', () => openFind('replace'));
 
-			track(
-				await listen('menu-save', () => {
-					documentStore.saveWithDialog();
-				})
-			);
+			await onMenu('bold', () => format('bold'));
+			await onMenu('italic', () => format('italic'));
+			await onMenu('underline', () => format('underline'));
+			await onMenu<ElementType>('element-type', convertElement);
+			await onMenu('malayalam', () => inputManager.toggle());
+			await onMenu<InputScheme>('scheme', (scheme) => inputManager.setScheme(scheme));
 
-			track(
-				await listen('menu-save-as', () => {
-					documentStore.saveAsDialog();
-				})
-			);
+			const goTo = (view: typeof activeView) => {
+				if (documentStore.document) activeView = view;
+			};
+			await onMenu('view-writing', () => goTo('writing'));
+			await onMenu('scene-cards', () => goTo(activeView === 'cards' ? 'writing' : 'cards'));
+			await onMenu('story-mode', () => goTo(activeView === 'story' ? 'writing' : 'story'));
+			await onMenu('toggle-sidebar', togglePanel);
+			await onMenu('outline', toggleOutlinePeek);
+			await onMenu('notes', toggleAnnotations);
+			await onMenu('statistics', () => openWindow(() => (showStatistics = true), true));
+			await onMenu('commands', () => (showCommandPalette = !showCommandPalette));
+			await onMenu<ThemeChoice>('theme', (choice) => themeStore.set(choice));
 
-			track(
-				await listen('menu-about', () => {
-					showAbout = true;
-				})
-			);
-
-			track(
-				await listen('menu-help-guide', () => {
-					showHelp = true;
-				})
-			);
-
-			track(
-				await listen('menu-check-updates', async () => {
-					const result = await updateStore.check();
-					if (result === 'current') {
-						await message("You're on the latest version of Scriptty.", {
-							title: 'No updates available',
-							kind: 'info'
-						});
-					} else if (result === 'error') {
-						await message(
-							'Could not reach the update server. Check your internet connection and try again.',
-							{
-								title: 'Update check failed',
-								kind: 'warning'
-							}
-						);
-					}
-				})
-			);
-
-			track(
-				await listen('menu-statistics', () => {
-					showStatistics = true;
-				})
-			);
-
-			track(
-				await listen('menu-scene-cards', () => {
-					activeView = activeView === 'cards' ? 'writing' : 'cards';
-				})
-			);
-
-			track(
-				await listen('menu-story-mode', () => {
-					activeView = activeView === 'story' ? 'writing' : 'story';
-				})
-			);
-
-			track(
-				await listen('menu-find', () => {
-					findReplaceOpen = true;
-					findReplaceMode = 'find';
-				})
-			);
-
-			track(
-				await listen('menu-find-replace', () => {
-					findReplaceOpen = true;
-					findReplaceMode = 'replace';
-				})
-			);
-
-			// Format menu — toggle inline marks on the editor
-			track(
-				await listen('menu-bold', () => {
-					if (editorStore.view) {
-						toggleMark(screenplaySchema.marks.bold)(
-							editorStore.view.state,
-							editorStore.view.dispatch
-						);
-						editorStore.view.focus();
-					}
-				})
-			);
-
-			track(
-				await listen('menu-italic', () => {
-					if (editorStore.view) {
-						toggleMark(screenplaySchema.marks.italic)(
-							editorStore.view.state,
-							editorStore.view.dispatch
-						);
-						editorStore.view.focus();
-					}
-				})
-			);
-
-			track(
-				await listen('menu-underline', () => {
-					if (editorStore.view) {
-						toggleMark(screenplaySchema.marks.underline)(
-							editorStore.view.state,
-							editorStore.view.dispatch
-						);
-						editorStore.view.focus();
-					}
-				})
-			);
-
-			track(
-				await listen('menu-toggle-sidebar', () => {
-					togglePanel();
-				})
-			);
-
-			track(
-				await listen('menu-edit-meta', () => {
-					showMetadata = true;
-				})
-			);
-
-			// File → Export (#166)
-			track(
-				await listen('menu-export', () => {
-					showExport = true;
-				})
-			);
-
-			// File → Close Window (#166) — routes through the dirty-state
-			// guard so unsaved work surfaces a Save / Don't Save / Cancel
-			// dialog before the window goes away.
-			track(
-				await listen('menu-close-window', async () => {
-					if (!(await documentStore.confirmIfDirty())) return;
-					quitConfirmed = true;
-					await getCurrentWindow().close();
-				})
-			);
-
-			// View → Writing (#168) — flip back to the editor view from
-			// Cards / Story.
-			track(
-				await listen('menu-view-writing', () => {
-					activeView = 'writing';
-				})
-			);
-
-			// Format → Element Type submenu (#167) — converts the current
-			// block to the chosen screenplay element. Mirrors the
-			// `Mod-Alt-N` shortcuts already in the editor keymap, exposed
-			// through the menu for discoverability.
-			track(
-				await listen<string>('menu-element-type', (event) => {
-					convertElement(event.payload as ElementType);
-				})
-			);
-
-			// View → Theme submenu (#168) — Light / Dark / System.
-			track(
-				await listen<string>('menu-theme', (event) => {
-					const choice = event.payload as 'light' | 'dark' | 'system';
-					if (choice === 'system') {
-						// Match system uses the prefers-color-scheme media query.
-						const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-						if (themeStore.isDark !== prefersDark) themeStore.toggle();
-					} else {
-						const wantDark = choice === 'dark';
-						if (themeStore.isDark !== wantDark) themeStore.toggle();
-					}
-				})
-			);
-
-			track(
-				await listen('menu-quit', async () => {
-					if (!(await documentStore.confirmIfDirty())) return;
-					quitConfirmed = true;
-					await getCurrentWindow().close();
-				})
-			);
+			await onMenu('settings', () => openWindow(() => (showSettings = true)));
+			await onMenu('about', () => openWindow(() => (showAbout = true)));
+			await onMenu('help-guide', () => openWindow(() => (showHelp = true)));
+			await onMenu('check-updates', checkForUpdates);
 
 			// The Rust export pipeline emits `font-fallback` when a document's
 			// font slug isn't in the bundled set — we surface a native dialog so
@@ -977,6 +964,7 @@
 								? decodeURIComponent(url.replace('file://', ''))
 								: url;
 							if (filePath.endsWith('.screenplay')) {
+								if (await titlePageInTheWay()) return;
 								if (!(await documentStore.confirmIfDirty())) return;
 								await documentStore.openDocument(filePath);
 								break;
@@ -1011,9 +999,10 @@
 {#if !documentStore.document}
 	<WelcomeScreen onOpen={handleOpenFromWelcome} />
 {:else}
-	<main>
+	<div class="app">
 		<TitleBar
 			onToggleSidebar={togglePanel}
+			onCloseScript={closeScript}
 			{activeView}
 			onViewChange={(v) => {
 				activeView = v;
@@ -1028,11 +1017,11 @@
 				showStatistics = true;
 			}}
 		/>
-		<div class="workspace">
+		<main class="workspace">
 			<!-- Sidebar lives at the workspace level so it overlays whichever
          view is active (Writing / Cards / Story) — fixes #171. The panel
          is position:absolute and anchors to .workspace's relative box. -->
-			<LeftPanel isOpen={panelOpen} />
+			<LeftPanel isOpen={panelOpen} {activeView} />
 			{#if activeView === 'cards'}
 				<div
 					class="view-host"
@@ -1062,7 +1051,7 @@
 					bind:this={editorRef}
 				/>
 			</div>
-		</div>
+		</main>
 		{#if showOutlinePeek && activeView === 'writing'}
 			<OutlinePeek />
 		{/if}
@@ -1090,7 +1079,7 @@
 				{/if}
 			{/snippet}
 		</StatusBar>
-	</main>
+	</div>
 {/if}
 
 <AboutModal bind:open={showAbout} />
@@ -1100,7 +1089,7 @@
 		showAbout = true;
 	}}
 />
-<StatisticsModal bind:open={showStatistics} />
+<StatisticsModal bind:open={showStatistics} onWrite={() => (activeView = 'writing')} />
 <SettingsModal bind:open={showSettings} bind:showAnnotations />
 <ExportModal
 	bind:open={showExport}
@@ -1110,7 +1099,7 @@
 />
 <!-- MetadataModal renders last so it stacks above ExportModal when the
      "Edit metadata" link inside the export flow opens it. -->
-<MetadataModal bind:open={showMetadata} />
+<MetadataModal bind:open={showMetadata} bind:unsaved={titlePageUnsaved} />
 <CommandPalette bind:open={showCommandPalette} {commands} />
 <UpdateToast />
 <ImportSummaryToast
@@ -1130,7 +1119,7 @@
 />
 
 <style>
-	main {
+	.app {
 		width: 100vw;
 		height: 100vh;
 		background: var(--surface-base);

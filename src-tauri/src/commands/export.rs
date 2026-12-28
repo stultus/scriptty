@@ -360,7 +360,7 @@ pub fn export_combined_pdf(
         ));
 
         // If title page is requested without screenplay, generate a standalone title page
-        if options.include_title_page && !document.meta.title.is_empty() {
+        if options.include_title_page && document.meta.front_page.is_some() {
             markup.push_str(&pdf::generate_title_page_markup(
                 &document.meta,
                 options.include_page_numbers,

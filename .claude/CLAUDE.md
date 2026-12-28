@@ -68,7 +68,8 @@ scriptty/
 │   │   │   └── focusTrap.ts          # Modal focus trap + restoration
 │   │   ├── styles/               # tokens.css (colours, type, shape) and base.css
 │   │   └── components/           # UI components
-│   │       ├── illustrations/          # Line drawings: Logo, TeaShopScene, Spot
+│   │       ├── illustrations/          # Line drawings: Logo, TeaShopScene, Spot, SceneFrame
+│   │       ├── guide/                  # Parts of the help guide: drawings, key names, exercises
 │   │       ├── WelcomeScreen.svelte    # Landing screen — new film, new series, open
 │   │       ├── Editor.svelte           # ProseMirror editor + scene number gutter
 │   │       ├── TitleBar.svelte         # Top bar: actions, title, view switcher
@@ -85,10 +86,10 @@ scriptty/
 │   │       ├── FormatBubble.svelte     # Floating B/I/U bubble above selection
 │   │       ├── FindReplaceBar.svelte   # Inline find/replace UI (Cmd+F, Cmd+Shift+H)
 │   │       ├── MetadataModal.svelte    # Screenplay metadata editor
-│   │       ├── ExportModal.svelte      # Combined PDF/Fountain/text export
-│   │       ├── SettingsModal.svelte    # Consolidated settings popover
+│   │       ├── ExportModal.svelte      # Combined PDF/Fountain/text export (page drawings in ExportPage.svelte)
+│   │       ├── SettingsModal.svelte    # Settings window with a live sample page
 │   │       ├── StatisticsModal.svelte  # Page/scene/word/dialogue statistics
-│   │       ├── HelpModal.svelte        # User guide with keyboard shortcuts
+│   │       ├── HelpModal.svelte        # User guide, a course in chapters (words in lib/guide/chapters.ts)
 │   │       ├── AboutModal.svelte       # App info, credits, version
 │   │       ├── ImportWizardModal.svelte # Format + destination picker for .fountain / .fdx import
 │   │       ├── ImportSummaryToast.svelte # Bottom-left toast — counts of transformed / dropped elements
@@ -99,7 +100,8 @@ scriptty/
 ├── src-tauri/                    # Rust backend
 │   ├── src/
 │   │   ├── main.rs               # Tauri entry point
-│   │   ├── lib.rs                # App builder, native menu setup
+│   │   ├── lib.rs                # App builder
+│   │   ├── menu.rs               # Menu bar
 │   │   ├── commands/             # Tauri commands (called from frontend)
 │   │   │   ├── mod.rs
 │   │   │   ├── file.rs               # save/open/new .screenplay files
@@ -189,7 +191,7 @@ These are final. Do not suggest alternatives unless explicitly asked.
   standalone generators always inject `fonts::courier_prime_bytes()`
   alongside the user-selected body font.
 - All fonts licensed SIL OFL 1.1 — safe to bundle in commercial software
-- **Nupuram Bold** (SMC) is a UI-only font for titles and the wordmark (`--display-font`). Interface text uses the system font for Latin and Manjari for Malayalam (`--ui-font`). It is not in PDFs.
+- **Nupuram Bold** (SMC) is used only for the word Scriptty in the logo (`--logo-font`). Titles use the writer's chosen font (`--display-font`). Interface text uses the system font for Latin and the chosen font for Malayalam (`--ui-font`). Nupuram is not in PDFs.
 - One selected font applies to all editor text — Malayalam and English both use it
 - Font files live in two places:
   - `src-tauri/fonts/` — embedded in PDFs at export time
@@ -299,6 +301,7 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 ### Export System
 
 - Single "Export" button opens an Export modal (replaces separate Hollywood/Indian buttons)
+- File type first (PDF, Fountain, plain text); only the options that type can use are shown, with small pages of what goes in beside them
 - Checkbox sections: Title Page, Synopsis, Treatment, Narrative, Screenplay, Scene Cards
 - Format radio: Hollywood (single column) or Indian (two column) — shown only when Screenplay is selected
 - Combined PDF output — selected sections concatenated in order
@@ -355,12 +358,17 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
   warnings (especially the Malayalam @-prefix one) aren't auto-dismissed
   before the writer reads them.
 
-### Title Page
+### Title Page (front page)
 
-- Auto-generated at PDF export time from `meta` fields
-- Not editable inside the editor
-- Fields printed: title, author, director (with smart credit formatting), contact, draft number, draft date
-- Editor starts directly at FADE IN:
+- The recognisable face of an exported script. No Scriptty branding on it
+- `src/lib/frontPage.ts` sets the page: title size, line breaks and the exact place of every line, measured with the bundled fonts. `src/lib/titleArt.ts` draws the picture. `TitlePage.svelte` shows the result; `generate_title_page_markup` in `pdf.rs` only prints it. Never lay out the page in Rust or CSS as well
+- Three layouts: Poster (drawing above, title below), Cover (whole page in one colour), Words (no drawing, very large title)
+- Every layout has the ribbon: one mark per scene, as long as the scene, coloured by time of day
+- `meta.title_art` keeps `{ layout, design, color, seed }`. `meta.front_page` (finished SVG and lines) travels only with a PDF export and is never saved
+- New scripts start with a random page; new episodes match the first one; older files get one from their title (`artFor`)
+- Not editable inside the editor; edited in `MetadataModal`
+- Draw nothing that depends on place names: scripts are mostly in Malayalam
+- Editor starts directly at the first scene
 
 ### Scene Navigator
 
@@ -370,7 +378,7 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 - Scene numbers derived from document order, offset by `scene_number_start` setting
 - `scene_number_start` is a per-document setting (default 1), configurable in Settings modal
 - Useful for co-writing: each writer's file can start numbering from their assigned range
-- Drag to rearrange scenes triggers auto-renumber
+- Drag to rearrange scenes triggers auto-renumber; Alt+↑/↓ does the same from the keyboard (`editor/moveScene.ts`, shared with Cards)
 - Click to jump to scene
 - For Series projects, `LeftPanel` shows `SeriesEpisodeList` instead — episodes
   expand to reveal their own `SceneNavigator` for the active episode
@@ -426,7 +434,7 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 - Persisted to `localStorage` under key `scriptty-theme`
 - Accessible via Settings modal (gear icon in status bar)
 - Palette from the app icon: night blue and a white line, with bulb yellow for the main action and unsaved state. Full guide: `.claude/skills/ui-design/SKILL.md`
-- Line drawings live in `src/lib/components/illustrations/` (`Logo`, `TeaShopScene`, `Spot`) and take their colours from tokens
+- Line drawings live in `src/lib/components/illustrations/` (`Logo`, `TeaShopScene`, `Spot`, `SceneFrame`) and take their colours from tokens
 
 ### Story Mode
 
@@ -448,9 +456,22 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 ### Dirty-State Guard
 
 - Native OS confirmation dialog (Save / Don't Save / Cancel) via `message` from plugin-dialog
-- Intercepts: New, Open (buttons + menu + keyboard), window close, Quit (custom menu item)
+- Intercepts: New, Open (buttons + menu + keyboard), Close Script, window close, Quit (custom menu item)
 - `documentStore.confirmIfDirty()` — single entry point for all guard checks
 - Custom quit menu item replaces `PredefinedMenuItem::quit` to allow frontend interception
+
+### Menu Bar
+
+- Built in `src-tauri/src/menu.rs`. Each item has an id; a click sends `menu-<id>` to `+page.svelte` (`theme:dark` sends `menu-theme` with `dark`)
+- `+page.svelte` calls the `update_menu` command to grey out items that cannot be used and to tick what is on
+- macOS has its own app menu (About, Settings, Quit) and Window menu; on Windows and Linux those items sit in File, Edit and Help
+- ⌘1 to ⌘5 set the line type. Views are ⌘⇧J, ⌘⇧K, ⌘⇧L
+
+### Close Script
+
+- `File → Close Script` (⌘W), the logo in the title bar, or the command palette closes the script and shows the Welcome screen
+- `documentStore.closeDocument()` does the work; `closeScript()` in `+page.svelte` also closes the script's windows
+- With no script open, ⌘W closes the window. `Close Window` is ⌘⇧W
 
 ### Character Autocomplete
 
@@ -461,20 +482,20 @@ Full format spec: see `SCREENPLAY_FORMAT.md` at project root.
 
 ### Settings Modal
 
-- Consolidated settings UI — language mode, keyboard scheme, font, theme in one popup
+- Consolidated settings — language mode, keyboard scheme, font, text size, scene numbers, theme
+- A centered window with the controls on the left and a sample page on the right that shows each choice
 - Opens from gear icon in the editor status bar (bottom-left)
-- Replaces scattered TitleBar controls (font selector, theme toggle removed from TitleBar)
-- Keyboard scheme selector shown only when Malayalam mode is active
+- Font, text size and scene numbers belong to the open script, so they are hidden when none is open
 - Escape to close, click outside to dismiss
 
 ### Modal Architecture (issue #108)
 
 Two distinct modal idioms — pick the one that matches the surface:
 
-| Idiom             | Examples                                                         | When to use                                                                                                           |
-| ----------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **Centered card** | Metadata, Export, Statistics, About, Help, SeriesTitleDialog     | Forms, references, anything with multiple inputs or its own focus context. Backdrop dims the page.                    |
-| **Popover**       | Settings (anchored to status-bar gear), Command Palette dropdown | UI anchored to a trigger; settings or quick lookups that should not block the page. Invisible click-catcher backdrop. |
+| Idiom             | Examples                                                               | When to use                                                                                           |
+| ----------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Centered card** | Settings, Metadata, Export, Statistics, About, Help, SeriesTitleDialog | Forms, references, anything with multiple inputs or its own focus context. Backdrop dims the page.    |
+| **Popover**       | Command Palette dropdown, episode switcher                             | Quick lookups anchored to a trigger that should not block the page. Invisible click-catcher backdrop. |
 
 All centered modals share tokens defined in `src/lib/styles/tokens.css`:
 
@@ -492,7 +513,7 @@ Add to the tokens — don't hardcode new modal geometry per component.
 
 - Continuous page view — single scrollable editor without page breaks
 - ProseMirror editor uses min-height for seamless infinite scroll
-- Window launches maximized (not fullscreen) to keep title bar and taskbar visible
+- The window fills the screen (maximized) the first time, then opens the way the writer left it (`tauri-plugin-window-state`: size, place, maximized, full screen)
 
 ---
 

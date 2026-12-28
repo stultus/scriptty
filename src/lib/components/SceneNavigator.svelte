@@ -1,7 +1,13 @@
 <script lang="ts">
-	import Spot from './illustrations/Spot.svelte';
+	import { describePages, describeScenePages, nodeText, pagesForNode } from '$lib/screenplayLength';
+	import Icon from './Icon.svelte';
+	import SceneFrame from './illustrations/SceneFrame.svelte';
+	import EmptyState from './EmptyState.svelte';
+	import TimeGlyph from './TimeGlyph.svelte';
+	import { describeScene, parseSceneMetas, type SceneMeta } from '$lib/sceneMeta';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 	import { untrack } from 'svelte';
-	import { Fragment, type Node as PMNode } from 'prosemirror-model';
+	import { moveScene, moveStep } from '$lib/editor/moveScene';
 	import { TextSelection } from 'prosemirror-state';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { editorStore } from '$lib/stores/editorStore.svelte';
@@ -22,61 +28,14 @@
 	);
 
 	// Scene heading extracted from ProseMirror JSON content
-	type SetLocation = 'INT' | 'EXT' | 'INT_EXT' | null;
-	type TimeOfDay =
-		| 'DAY'
-		| 'NIGHT'
-		| 'DAWN'
-		| 'DUSK'
-		| 'EVENING'
-		| 'MORNING'
-		| 'AFTERNOON'
-		| 'CONTINUOUS'
-		| 'LATER'
-		| null;
 	interface SceneEntry {
 		number: number;
 		text: string;
 		// Index of this scene_heading in the top-level content array
 		index: number;
-		setting: SetLocation;
-		time: TimeOfDay;
-		/** "0.8" — one decimal place, always 0.1 minimum */
-		pages: string;
-	}
-
-	/** Extract INT/EXT prefix from the heading text. */
-	function parseSetting(heading: string): SetLocation {
-		const h = heading.trim().toUpperCase();
-		if (/^INT\.?\/EXT\.?\b|^I\/E\b/.test(h)) return 'INT_EXT';
-		if (/^INT\.?\b/.test(h)) return 'INT';
-		if (/^EXT\.?\b/.test(h)) return 'EXT';
-		return null;
-	}
-
-	/** Strip the leading INT./EXT./INT./EXT. prefix from a heading. The
-	 *  navigator's setting-tag glyph already encodes that information,
-	 *  so duplicating it in the text just eats space the location and
-	 *  time-of-day need to differentiate similar scenes. (#148) */
-	function stripSettingPrefix(heading: string): string {
-		return heading.replace(/^\s*(INT\.?\/EXT\.?|I\/E|INT\.?|EXT\.?)\s+/i, '');
-	}
-
-	/** Extract time-of-day, if present, from the heading's trailing segment. */
-	function parseTime(heading: string): TimeOfDay {
-		// Take the last segment after the final dash-like separator.
-		const segments = heading.split(/\s[-–—]\s|\s-\s/);
-		const tail = segments[segments.length - 1]?.trim().toUpperCase() ?? '';
-		if (/\bNIGHT\b/.test(tail)) return 'NIGHT';
-		if (/\bDAWN\b/.test(tail)) return 'DAWN';
-		if (/\bDUSK\b/.test(tail)) return 'DUSK';
-		if (/\bEVENING\b/.test(tail)) return 'EVENING';
-		if (/\bMORNING\b/.test(tail)) return 'MORNING';
-		if (/\bAFTERNOON\b/.test(tail)) return 'AFTERNOON';
-		if (/\bCONTINUOUS\b/.test(tail)) return 'CONTINUOUS';
-		if (/\bLATER\b/.test(tail)) return 'LATER';
-		if (/\bDAY\b/.test(tail)) return 'DAY';
-		return null;
+		meta: SceneMeta;
+		/** Estimated length in pages */
+		pages: number;
 	}
 
 	// Drag state — managed via mousedown/mousemove/mouseup on the drag handle
@@ -95,17 +54,17 @@
 	// into the list lands on the active scene by default.
 	let focusedSceneIdx = $state(-1);
 
-	let effectiveFocused = $derived(
-		focusedSceneIdx >= 0
-			? focusedSceneIdx
-			: editorStore.currentSceneIndex >= 0
-				? editorStore.currentSceneIndex
-				: 0
-	);
-
 	function handleListKey(event: KeyboardEvent) {
-		const total = scenes.length;
+		const total = visible.length;
 		if (total === 0) return;
+		// Alt with an arrow moves the scene itself. Focus stays on it.
+		const step = moveStep(event);
+		if (step && isActiveEpisode && !finding) {
+			event.preventDefault();
+			const from = visible[effectiveFocused].order;
+			if (moveScene(from, from + step)) focusedSceneIdx = from + step;
+			return;
+		}
 		switch (event.key) {
 			case 'ArrowDown':
 				event.preventDefault();
@@ -122,6 +81,10 @@
 			case 'End':
 				event.preventDefault();
 				focusedSceneIdx = total - 1;
+				break;
+			case 'Escape':
+				event.preventDefault();
+				editorStore.view?.focus();
 				break;
 		}
 	}
@@ -142,8 +105,8 @@
 	// Reset focusedSceneIdx if the scenes list shrinks past the focused
 	// index (e.g. scene deleted in the editor).
 	$effect(() => {
-		if (focusedSceneIdx >= scenes.length) {
-			focusedSceneIdx = scenes.length > 0 ? scenes.length - 1 : -1;
+		if (focusedSceneIdx >= visible.length) {
+			focusedSceneIdx = visible.length > 0 ? visible.length - 1 : -1;
 		}
 	});
 
@@ -159,6 +122,52 @@
 	let scenes = $derived.by(() => {
 		const _v = documentStore.contentVersionDebounced;
 		return untrack(() => computeScenes());
+	});
+
+	// ─── Find a scene ───────────────────────────────────────────────────
+	// Only offered once the list is too long to take in at a glance.
+	const FIND_FROM = 9;
+	let query = $state('');
+	let canFind = $derived(scenes.length >= FIND_FROM);
+	let finding = $derived(canFind && query.trim() !== '');
+	/** The rows on screen, each with its 0-based place in the script. */
+	let visible = $derived.by(() => {
+		const all = scenes.map((scene, order) => ({ scene, order }));
+		if (!finding) return all;
+		const wanted = query.normalize('NFC').trim().toLowerCase();
+		return all.filter(
+			({ scene }) =>
+				String(scene.number) === wanted ||
+				scene.text.normalize('NFC').toLowerCase().includes(wanted)
+		);
+	});
+	let effectiveFocused = $derived(
+		focusedSceneIdx >= 0
+			? focusedSceneIdx
+			: Math.max(
+					0,
+					visible.findIndex((v) => v.order === editorStore.currentSceneIndex)
+				)
+	);
+
+	let totalPages = $derived(scenes.reduce((sum, scene) => sum + scene.pages, 0));
+
+	// Keep the scene being written in sight. Only the list moves, never focus.
+	let scrollEl = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		const order = editorStore.currentSceneIndex;
+		if (!isActiveEpisode || order < 0 || !scrollEl || !listEl) return;
+		const row = listEl.querySelector<HTMLElement>(`[data-order="${order}"]`);
+		if (!row) return;
+		const view = scrollEl.getBoundingClientRect();
+		const at = row.getBoundingClientRect();
+		const top = listEl.getBoundingClientRect().top - view.top + scrollEl.scrollTop;
+		const headerHeight = Math.min(top, 110);
+		if (at.top < view.top + headerHeight) {
+			scrollEl.scrollTop -= view.top + headerHeight - at.top;
+		} else if (at.bottom > view.bottom) {
+			scrollEl.scrollTop += at.bottom - view.bottom + 8;
+		}
 	});
 
 	function computeScenes(): SceneEntry[] {
@@ -186,21 +195,16 @@
 		};
 		if (!content.content) return [];
 
-		const entries: SceneEntry[] = [];
+		const entries: Omit<SceneEntry, 'meta'>[] = [];
 		let sceneNumber = startNum - 1;
 
-		// Accumulate body character count for the current scene so we can emit
-		// a page estimate at the same moment we emit the next scene's entry.
-		let currentEntry: SceneEntry | null = null;
-		let currentChars = 0;
-
-		const nodeText = (n: { content?: Array<{ text?: string }> }): string =>
-			(n.content ?? []).map((c) => c.text ?? '').join('');
+		let currentEntry: Omit<SceneEntry, 'meta'> | null = null;
+		let currentPages = 0;
+		const font = documentStore.currentFont;
 
 		const finalize = () => {
 			if (currentEntry) {
-				const pages = Math.max(0.1, currentChars / 3000);
-				currentEntry.pages = pages.toFixed(1);
+				currentEntry.pages = currentPages;
 			}
 		};
 
@@ -208,26 +212,23 @@
 			if (node.type === 'scene_heading') {
 				finalize();
 				sceneNumber++;
-				const text = nodeText(node) || '(empty)';
+				const text = nodeText(node);
 				currentEntry = {
 					number: sceneNumber,
 					text,
 					index,
-					setting: parseSetting(text),
-					time: parseTime(text),
-					pages: '0.1'
+					pages: 0.1
 				};
 				entries.push(currentEntry);
-				// Include the heading text itself in the page count for the scene
-				// so a scene with only a heading still registers a non-trivial size.
-				currentChars = text.length;
+				currentPages = pagesForNode(node, font);
 			} else if (currentEntry) {
-				currentChars += nodeText(node).length;
+				currentPages += pagesForNode(node, font);
 			}
 		});
 		finalize();
 
-		return entries;
+		const metas = parseSceneMetas(entries.map((entry) => entry.text));
+		return entries.map((entry, i) => ({ ...entry, meta: metas[i] }));
 	}
 
 	// Add a blank scene heading at the end of the document and focus it.
@@ -392,308 +393,139 @@
 		window.addEventListener('mouseup', handleMouseUp);
 	}
 
-	/**
-	 * Reorder a scene in the ProseMirror document.
-	 *
-	 * A "scene" is a scene_heading node and all following nodes until the next
-	 * scene_heading (or end of document). We cut the source scene's node range
-	 * and insert it at the target position — all in a single transaction so
-	 * Cmd+Z undoes it in one step.
-	 */
+	/** Move a dragged scene and carry on writing at its heading. Counts from 1. */
 	function reorderScene(fromNumber: number, toNumber: number) {
-		const view = editorStore.view;
-		if (!view) return;
-
-		const doc = view.state.doc;
-
-		// Collect scene boundaries: each entry is { childIndex, offset }
-		// where offset is the position before the scene_heading node
-		// within the parent's content (= absolute doc position for top-level nodes).
-		const sceneBounds: { childIndex: number; offset: number }[] = [];
-		doc.forEach((node, offset, index) => {
-			if (node.type.name === 'scene_heading') {
-				sceneBounds.push({ childIndex: index, offset });
-			}
-		});
-
-		if (fromNumber < 1 || fromNumber > sceneBounds.length) return;
-		if (toNumber < 1 || toNumber > sceneBounds.length) return;
-
-		// Convert 1-based scene numbers to 0-based indices
-		const fromIdx = fromNumber - 1;
-		const toIdx = toNumber - 1;
-
-		// Source scene child range
-		const fromChildStart = sceneBounds[fromIdx].childIndex;
-		const fromChildEnd =
-			fromIdx + 1 < sceneBounds.length ? sceneBounds[fromIdx + 1].childIndex : doc.childCount;
-
-		// Collect the ProseMirror nodes that make up the source scene
-		const sceneNodes: PMNode[] = [];
-		for (let i = fromChildStart; i < fromChildEnd; i++) {
-			sceneNodes.push(doc.child(i));
-		}
-
-		// Source scene position range
-		const fromStartPos = sceneBounds[fromIdx].offset;
-		const fromEndPos =
-			fromIdx + 1 < sceneBounds.length ? sceneBounds[fromIdx + 1].offset : doc.content.size;
-
-		// Insertion position:
-		// Moving up → insert before target scene.
-		// Moving down → insert after target scene (before the scene after target).
-		let insertPos: number;
-		if (toNumber < fromNumber) {
-			insertPos = sceneBounds[toIdx].offset;
-		} else {
-			insertPos = toIdx + 1 < sceneBounds.length ? sceneBounds[toIdx + 1].offset : doc.content.size;
-		}
-
-		const fragment = Fragment.from(sceneNodes);
-		const tr = view.state.tr;
-
-		if (insertPos <= fromStartPos) {
-			// Inserting before source — insert first, then delete (shifted positions)
-			tr.insert(insertPos, fragment);
-			const shift = fragment.size;
-			tr.delete(fromStartPos + shift, fromEndPos + shift);
-		} else {
-			// Inserting after source — delete first, then insert (adjusted position)
-			tr.delete(fromStartPos, fromEndPos);
-			const shift = fromEndPos - fromStartPos;
-			tr.insert(insertPos - shift, fragment);
-		}
-
-		tr.scrollIntoView();
-		view.dispatch(tr);
-
-		// Remap scene_cards indices to follow the reordered scenes — same as
-		// SceneCardsView.reorderScene. scene_index is positional, so without
-		// this a moved scene would pick up its old slot's description/notes.
-		if (documentStore.document) {
-			for (const card of documentStore.activeSceneCards) {
-				if (card.scene_index === fromIdx) {
-					card.scene_index = toIdx;
-				} else if (fromIdx < toIdx) {
-					// Moving forward: scenes between from+1 and to shift down by 1
-					if (card.scene_index > fromIdx && card.scene_index <= toIdx) {
-						card.scene_index--;
-					}
-				} else {
-					// Moving backward: scenes between to and from-1 shift up by 1
-					if (card.scene_index >= toIdx && card.scene_index < fromIdx) {
-						card.scene_index++;
-					}
-				}
-			}
-		}
-
-		// Mark document dirty
-		documentStore.markDirty();
-
-		// Scroll to the moved scene after DOM updates
-		const newSceneNumber = toNumber;
-		requestAnimationFrame(() => {
-			const newView = editorStore.view;
-			if (!newView) return;
-
-			const newDoc = newView.state.doc;
-			let sceneCount = 0;
-			let targetNodePos = -1;
-
-			newDoc.forEach((node, offset) => {
-				if (node.type.name === 'scene_heading') {
-					sceneCount++;
-					if (sceneCount === newSceneNumber) {
-						targetNodePos = offset + 1;
-					}
-				}
-			});
-
-			if (targetNodePos === -1) return;
-
-			const scrollTr = newView.state.tr.setSelection(
-				TextSelection.create(newView.state.doc, targetNodePos)
-			);
-			scrollTr.scrollIntoView();
-			newView.dispatch(scrollTr);
-			newView.focus();
-		});
+		if (!moveScene(fromNumber - 1, toNumber - 1)) return;
+		const heading = computeScenes()[toNumber - 1];
+		if (heading) doScrollToScene(heading.index);
 	}
 </script>
 
-<div class="navigator-content">
+<div class="navigator-content" bind:this={scrollEl}>
 	<header class="nav-header">
-		<div class="nav-header-text">
-			<span class="nav-eyebrow">Scenes</span>
-			<span class="nav-count">{scenes.length}</span>
-		</div>
-		{#if scenes.length > 0 && isActiveEpisode}
-			<button
-				class="nav-add"
-				onclick={addScene}
-				title="Add a new scene at the end"
-				aria-label="Add scene"
-			>
-				<svg
-					width="13"
-					height="13"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
+		<div class="nav-title-row">
+			<div>
+				<h2 class="nav-title">Scenes</h2>
+				{#if scenes.length > 0}
+					<p class="nav-facts">
+						{scenes.length}
+						{scenes.length === 1 ? 'scene' : 'scenes'}, {describePages(totalPages)}
+					</p>
+				{/if}
+			</div>
+			{#if scenes.length > 0 && isActiveEpisode}
+				<button
+					class="nav-add"
+					onclick={addScene}
+					title="Add a new scene at the end"
+					aria-label="Add scene"><Icon name="plus" /></button
 				>
-					<line x1="12" y1="5" x2="12" y2="19" />
-					<line x1="5" y1="12" x2="19" y2="12" />
-				</svg>
-			</button>
+			{/if}
+		</div>
+		{#if canFind}
+			<label class="find">
+				<Icon name="search" size={14} />
+				<input
+					type="text"
+					placeholder="Find a scene"
+					aria-label="Find a scene"
+					bind:value={query}
+					onkeydown={(e) => {
+						if (e.key === 'Escape' && query) {
+							e.stopPropagation();
+							query = '';
+						} else typeMalayalam(e);
+					}}
+				/>
+				{#if query}
+					<button type="button" aria-label="Clear" onclick={() => (query = '')}
+						><Icon name="close" size={12} /></button
+					>
+				{/if}
+			</label>
 		{/if}
 	</header>
 
 	{#if scenes.length === 0}
-		<!-- Empty state — composed, single glyph, friendly aphorism. -->
-		<div class="empty-state">
-			<Spot name="page" width={110} />
-			<p class="empty-title">No scenes yet</p>
-			<p class="empty-hint">Start with a scene heading like <em>INT. ROOM — DAY</em>.</p>
-			{#if isActiveEpisode}
-				<button class="empty-cta" onclick={addScene}>
-					<svg
-						width="12"
-						height="12"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2.5"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"
-						></line></svg
-					>
-					Add scene
-				</button>
-			{/if}
-		</div>
+		<EmptyState
+			art="pages"
+			title="No scenes yet"
+			action={isActiveEpisode ? 'Add a scene' : undefined}
+			onAction={addScene}
+		>
+			Every scene starts with a heading that says where and when, such as INT. ചായക്കട - NIGHT.
+		</EmptyState>
+	{:else if visible.length === 0}
+		<p class="no-match">No scene heading contains “{query.trim()}”.</p>
 	{:else}
 		<ul
 			class="scene-list"
 			bind:this={listEl}
 			onkeydown={handleListKey}
 			role="listbox"
-			aria-label="Scene navigator"
+			aria-label={episodeIndex === undefined ? 'Scenes' : `Scenes in episode ${episodeIndex + 1}`}
 		>
-			{#each scenes as scene, sceneArrayIdx (scene.index)}
-				{@const sceneOrder =
-					scene.number -
-					(episodeIndex !== undefined
-						? (documentStore.document?.series?.episodes?.[episodeIndex]?.settings
-								?.scene_number_start ?? 1)
-						: (documentStore.activeSettings?.scene_number_start ?? 1))}
-				{@const isActive = isActiveEpisode && sceneOrder === editorStore.currentSceneIndex}
-				{@const isFocusable = sceneArrayIdx === effectiveFocused}
+			{#each visible as { scene, order }, row (order)}
+				{@const isActive = isActiveEpisode && order === editorStore.currentSceneIndex}
 				<li
 					class="scene-li"
 					class:active={isActive}
-					class:drop-above={dropTargetScene === sceneArrayIdx + 1 &&
+					class:drop-above={dropTargetScene === order + 1 &&
 						dragFromScene !== null &&
-						dragFromScene > sceneArrayIdx + 1}
-					class:drop-below={dropTargetScene === sceneArrayIdx + 1 &&
+						dragFromScene > order + 1}
+					class:drop-below={dropTargetScene === order + 1 &&
 						dragFromScene !== null &&
-						dragFromScene < sceneArrayIdx + 1}
-					class:dragging={dragFromScene === sceneArrayIdx + 1}
+						dragFromScene < order + 1}
+					class:dragging={dragFromScene === order + 1}
+					data-order={order}
 				>
-					{#if isActiveEpisode}
-						<!-- Drag handle only on the active episode — drag-reorder
-                 needs editorStore.view, which only points at the active
-                 episode's content. Cross-episode reordering is a
-                 follow-up. (#156) -->
-						<!-- Drag uses the 1-based scene ORDINAL (position in the list),
-						     not scene.number, which is offset by scene_number_start.
-						     reorderScene + the drop detection both work in positional
-						     order; passing the offset number broke reorder for any
-						     file not starting at scene 1. -->
+					{#if isActiveEpisode && !finding}
+						<!-- Dragging works on the scene's place in the script (1 for the
+						     first), not its printed number, which can start anywhere.
+						     Off while searching, when rows are missing in between, and in
+						     episodes that are not open in the editor. (#156) -->
 						<span
 							class="drag-handle"
-							onmousedown={(e: MouseEvent) => startDrag(e, sceneArrayIdx + 1)}
+							onmousedown={(e: MouseEvent) => startDrag(e, order + 1)}
 							role="button"
 							tabindex="-1"
+							title="Drag to reorder, or press Alt with an arrow key"
 							aria-label="Drag to reorder scene {scene.number}"
 						>
 							<svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
-								<circle cx="2" cy="3" r="1" />
-								<circle cx="6" cy="3" r="1" />
-								<circle cx="2" cy="7" r="1" />
-								<circle cx="6" cy="7" r="1" />
-								<circle cx="2" cy="11" r="1" />
-								<circle cx="6" cy="11" r="1" />
+								<path
+									d="M1 3a1 1 0 1 0 2 0a1 1 0 1 0-2 0M5 3a1 1 0 1 0 2 0a1 1 0 1 0-2 0M1 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0M5 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0M1 11a1 1 0 1 0 2 0a1 1 0 1 0-2 0M5 11a1 1 0 1 0 2 0a1 1 0 1 0-2 0"
+								/>
 							</svg>
 						</span>
-					{:else}
-						<span class="drag-handle drag-spacer" aria-hidden="true"></span>
 					{/if}
 					<button
 						class="scene-item"
-						data-time={scene.time ?? ''}
-						data-setting={scene.setting ?? ''}
 						role="option"
-						tabindex={isFocusable ? 0 : -1}
+						tabindex={row === effectiveFocused ? 0 : -1}
+						aria-keyshortcuts={isActiveEpisode && !finding
+							? 'Alt+ArrowUp Alt+ArrowDown'
+							: undefined}
 						aria-selected={isActive}
-						aria-posinset={sceneArrayIdx + 1}
-						aria-setsize={scenes.length}
+						aria-posinset={row + 1}
+						aria-setsize={visible.length}
 						onclick={() => scrollToScene(scene.index)}
 						onfocus={() => {
-							focusedSceneIdx = sceneArrayIdx;
+							focusedSceneIdx = row;
 						}}
-						title="Scene {scene.number} · {scene.text.toUpperCase()} · ~{scene.pages} pages"
+						title="Scene {scene.number}: {scene.text.toUpperCase() ||
+							'no heading yet'}, {describeScenePages(scene.pages)}"
 					>
-						<!-- Scene number is the row's identifying chip — tabular,
-                 zero-padded, accent-tinted on the active row. The
-                 INT/EXT typographic tag is gone (the time stripe on
-                 the left edge already signals setting via color). -->
-						<span class="scene-number">{String(scene.number).padStart(2, '0')}</span>
-						<!-- Title gets maximum real estate. -->
-						<span class="scene-text"
-							>{stripSettingPrefix(scene.text).toUpperCase() || '(empty)'}</span
+						<span class="scene-number">{scene.number}</span>
+						<span class="scene-thumb"><SceneFrame meta={scene.meta} small /></span>
+						<span class="scene-words">
+							<span class="scene-text">{scene.meta.place.toUpperCase() || 'Untitled scene'}</span>
+							<span class="scene-when">{describeScene(scene.meta) || 'No setting or time yet'}</span
+							>
+						</span>
+						<span class="scene-time"
+							><TimeGlyph moment={scene.meta.moment} light={scene.meta.light} /></span
 						>
-						<!-- Time-of-day glyph — sun for daytime, moon for night.
-                 Replaces the page-size pill, which wasn't useful at
-                 the navigator's narrow width. -->
-						{#if scene.time === 'DAY' || scene.time === 'MORNING' || scene.time === 'AFTERNOON' || scene.time === 'DAWN'}
-							<svg
-								class="time-glyph time-day"
-								width="13"
-								height="13"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-label="Day"
-							>
-								<circle cx="12" cy="12" r="4" />
-								<path
-									d="M12 2 V4 M12 20 V22 M2 12 H4 M20 12 H22 M4.9 4.9 L6.3 6.3 M17.7 17.7 L19.1 19.1 M4.9 19.1 L6.3 17.7 M17.7 6.3 L19.1 4.9"
-								/>
-							</svg>
-						{:else if scene.time === 'NIGHT' || scene.time === 'DUSK' || scene.time === 'EVENING'}
-							<svg
-								class="time-glyph time-night"
-								width="13"
-								height="13"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-label="Night"
-							>
-								<path d="M21 12.8 A9 9 0 1 1 11.2 3 a7 7 0 0 0 9.8 9.8 z" />
-							</svg>
-						{/if}
 					</button>
 				</li>
 			{/each}
@@ -703,305 +535,226 @@
 
 <style>
 	.navigator-content {
-		overflow-y: auto;
-		height: 100%;
 		display: flex;
 		flex-direction: column;
+		height: 100%;
+		overflow-y: auto;
 		background: var(--surface-base);
 	}
 
-	/* ─── Sticky header strip ─── */
 	.nav-header {
 		position: sticky;
 		top: 0;
 		z-index: 2;
 		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 14px 14px 10px;
-		background: var(--surface-base);
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.nav-header-text {
-		flex: 1;
-		display: inline-flex;
-		align-items: baseline;
-		gap: 10px;
-		min-width: 0;
-	}
-
-	.nav-eyebrow {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.nav-count {
-		font-size: 11px;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
-		padding: 1px 7px;
-		border-radius: 9px;
-		background: var(--surface-elevated);
-	}
-
-	.nav-add {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.nav-add:hover {
-		background: var(--accent-muted);
-		color: var(--accent);
-	}
-
-	/* ─── Empty state ─── */
-	.empty-state {
-		display: flex;
 		flex-direction: column;
-		align-items: center;
-		text-align: center;
-		gap: 10px;
-		padding: 32px 18px;
-		font-family: var(--ui-font);
+		gap: 14px;
+		padding: 20px 16px 12px 20px;
+		background: var(--surface-base);
 	}
-
-	.empty-title {
-		margin: 0;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--text-secondary);
+	.nav-title-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
 	}
-
-	.empty-hint {
-		margin: 0;
-		font-size: 11px;
-		line-height: 1.45;
-		color: var(--text-muted);
-		max-width: 200px;
+	.nav-title {
+		font-family: var(--display-font);
+		font-size: 20px;
+		font-weight: 700;
+		line-height: 1.3;
+		color: var(--text-primary);
 	}
-
-	.empty-hint em {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		color: var(--text-secondary);
-		background: var(--surface-float);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		padding: 0 4px;
-	}
-
-	.empty-cta {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		margin-top: 6px;
-		padding: 6px 12px;
-		font-family: var(--ui-font);
+	.nav-facts {
 		font-size: 12px;
-		font-weight: 500;
-		color: var(--accent);
-		background: var(--accent-muted);
-		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
+		color: var(--text-muted);
 	}
-
-	.empty-cta:hover {
+	.nav-add {
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--accent-muted);
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.nav-add:hover {
 		background: var(--accent);
 		color: var(--text-on-accent);
 	}
+	.find {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 32px;
+		padding: 0 10px;
+		border-radius: var(--radius);
+		background: var(--surface-hover);
+		color: var(--text-muted);
+	}
+	.find:focus-within {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.find input {
+		flex: 1;
+		min-width: 0;
+		border: none;
+		outline: none;
+		background: none;
+		color: var(--text-primary);
+		font: 400 13px var(--ui-font);
+	}
+	.find button {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		border: none;
+		border-radius: 50%;
+		background: none;
+		color: inherit;
+		cursor: pointer;
+	}
+	.find button:hover {
+		color: var(--text-primary);
+	}
+	.no-match {
+		padding: 16px 20px;
+		font-size: 13px;
+		color: var(--text-muted);
+	}
 
-	/* ─── Scene list ─── */
+	/* ─── Scenes ─── */
 	.scene-list {
-		list-style: none;
-		margin: 0;
-		padding: 6px 6px 12px;
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
+		gap: 2px;
+		margin: 0;
+		padding: 2px 8px 20px;
+		list-style: none;
 	}
-
 	.scene-li {
 		position: relative;
-		display: flex;
-		align-items: stretch;
 	}
-
 	.scene-li.dragging {
-		opacity: 0.45;
+		opacity: 0.4;
 	}
-
-	.scene-li.drop-above::before {
-		content: '';
-		position: absolute;
-		top: -1px;
-		left: 22px;
-		right: 6px;
-		height: 2px;
-		background: var(--accent);
-		border-radius: 1px;
-		z-index: 1;
-	}
-
+	.scene-li.drop-above::before,
 	.scene-li.drop-below::after {
 		content: '';
 		position: absolute;
-		bottom: -1px;
-		left: 22px;
-		right: 6px;
-		height: 2px;
-		background: var(--accent);
-		border-radius: 1px;
+		left: 8px;
+		right: 8px;
 		z-index: 1;
+		height: 2px;
+		border-radius: 1px;
+		background: var(--accent);
+	}
+	.scene-li.drop-above::before {
+		top: -2px;
+	}
+	.scene-li.drop-below::after {
+		bottom: -2px;
 	}
 
+	/* Takes the place of the scene number while the pointer is on the row */
 	.drag-handle {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 18px;
-		flex-shrink: 0;
-		color: var(--text-muted);
-		cursor: grab;
+		position: absolute;
+		inset: 0 auto 0 0;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 34px;
+		color: var(--text-secondary);
 		opacity: 0;
-		transition: opacity var(--motion-fast, 100ms) ease;
+		cursor: grab;
 		user-select: none;
 	}
-
 	.drag-handle:active {
 		cursor: grabbing;
 	}
-
-	/* Non-active episodes (#156) — keep the column reserved so scenes
-     align across all expanded episodes, but no grab affordance. */
-	.drag-handle.drag-spacer {
-		cursor: default;
-		pointer-events: none;
+	.scene-li:hover .drag-handle {
+		opacity: 1;
+	}
+	.scene-li:hover .drag-handle + .scene-item .scene-number {
+		visibility: hidden;
 	}
 
-	.scene-li:hover .drag-handle,
-	.scene-li.active .drag-handle {
-		opacity: 0.6;
-	}
-
-	.drag-handle:hover {
-		opacity: 1 !important;
-		color: var(--text-secondary);
-	}
-
-	/* ─── Scene item ─── */
-	/* Card-like row — the soft surface and rounded corners signal that
-     each scene is a discrete unit the writer can act on. The left edge
-     carries the time-of-day stripe; the active row has an accent left
-     bar and accent-muted bg. */
 	.scene-item {
-		position: relative;
-		display: grid;
-		grid-template-columns: 28px 1fr 16px;
+		display: flex;
 		align-items: center;
-		gap: 8px;
-		flex: 1;
-		min-width: 0;
-		min-height: 38px;
-		padding: 7px 10px 7px 12px;
+		gap: 10px;
+		width: 100%;
+		padding: 6px 10px 6px 4px;
 		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
+		border-radius: 10px;
+		background: none;
 		color: var(--text-secondary);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 12px;
+		font-family: var(--ui-font);
 		text-align: left;
 		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
 	}
-
 	.scene-item:hover {
 		background: var(--surface-hover);
-		color: var(--text-primary);
 	}
-
-	/* Keyboard focus ring — visible against the active accent bg too. */
 	.scene-item:focus-visible {
 		outline: none;
 		box-shadow: inset 0 0 0 2px var(--accent);
 	}
-
-	/* Active scene — the one the editor cursor is currently inside. Stays
-     prominent so the writer always knows where they are in the outline. */
 	.scene-li.active .scene-item {
-		background: var(--accent-muted);
-		color: var(--text-primary);
-		box-shadow: inset 2px 0 0 var(--accent);
+		background: var(--surface-float);
+		box-shadow: 0 1px 4px var(--shadow-soft);
 	}
-
-	/* Scene number chip — zero-padded Courier badge, mirrors the
-     EpisodeCardsView number badge so cards and rail speak the same
-     identifier system. Active row's chip picks up the accent fill. */
+	.scene-li.active .scene-item:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--accent);
+	}
 	.scene-number {
-		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 26px;
-		height: 18px;
-		padding: 0 5px;
-		border-radius: var(--radius-sm);
-		background: var(--surface-elevated);
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
+		flex: 0 0 26px;
+		font-size: 12px;
 		font-variant-numeric: tabular-nums;
-		line-height: 1;
+		text-align: right;
+		color: var(--text-muted);
 	}
-
 	.scene-li.active .scene-number {
-		background: var(--accent);
-		color: var(--text-on-accent);
+		font-weight: 700;
+		color: var(--accent);
 	}
-
+	.scene-thumb {
+		flex: 0 0 52px;
+		height: 36px;
+		overflow: hidden;
+		border-radius: 7px;
+	}
+	.scene-li.active .scene-thumb {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.scene-words {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.scene-time {
+		flex: 0 0 16px;
+	}
 	.scene-text {
 		overflow: hidden;
+		font-family: var(--display-font);
+		font-size: 14px;
+		line-height: 1.45;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		min-width: 0;
-		line-height: 1.35;
+		color: var(--text-primary);
 	}
-
-	.time-glyph {
-		flex-shrink: 0;
+	.scene-li.active .scene-text {
+		font-weight: 700;
+	}
+	.scene-when {
+		overflow: hidden;
+		font-size: 12px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		color: var(--text-muted);
-		transition: color var(--motion-fast, 100ms) ease;
-	}
-
-	.time-glyph.time-day {
-		color: var(--scene-day);
-	}
-
-	.time-glyph.time-night {
-		color: var(--scene-night);
-	}
-
-	.scene-li.active .time-glyph {
-		color: var(--accent);
 	}
 </style>

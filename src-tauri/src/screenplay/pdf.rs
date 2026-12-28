@@ -653,226 +653,72 @@ fn format_credit_lines(author: &str, director: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// Generates Typst markup for a screenplay title page from document metadata.
+/// Writes a draft date the way it should be read on paper: `2026-03-08` becomes
+/// `8 March 2026`. Anything else, such as "Third draft", is kept as typed.
+fn format_draft_date(date: &str) -> String {
+    let date = date.trim();
+    // `parse_from_str` returns a `Result`: a real date, or an error if the text
+    // is not one. `map_or_else` handles the error first, then the good case.
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_or_else(|_| date.to_string(), |d| d.format("%-d %B %Y").to_string())
+}
+
+/// Writes text as a Typst string, quotes included. Inside such a string only
+/// backslashes and quotes are special, so nothing else needs escaping.
+fn typst_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Generates Typst markup for the front page.
 ///
-/// The title page is only generated if `meta.title` is non-empty (after trimming).
-/// It places the title and author centered on the page, with contact info and
-/// draft details at the bottom left.
+/// The app has already set the page: it sends one picture the size of the page
+/// and a list of lines with exact places (see `src/lib/frontPage.ts`). This
+/// function only prints them, so the PDF matches what the writer saw.
 ///
-/// Returns an empty string if the title is blank, so it's safe to always call
-/// this and prepend the result — it's a no-op when there's no title.
+/// Returns an empty string when there is no front page, so it is safe to always
+/// call this and put the result first.
 ///
-/// `page_numbers` — when true, the body has numbering enabled, so the title
-/// page gets a `numbering: none` override and a counter reset is emitted after
-/// the pagebreak so the first body page reads as "1.". When false, numbering
-/// is disabled throughout and no override or reset is needed.
+/// `page_numbers`: when true, the front page itself stays without a number and
+/// the counter starts again, so the first page of the script is page 1.
 pub fn generate_title_page_markup(meta: &ScreenplayMeta, page_numbers: bool) -> String {
-    // `trim()` removes leading/trailing whitespace. `is_empty()` checks for "".
-    // If the title is blank, skip the title page entirely.
-    if meta.title.trim().is_empty() {
+    // `let ... else` takes the value out of the `Option`, or leaves early if
+    // there is none. The `&` borrows it, so `meta` keeps its copy.
+    let Some(front) = &meta.front_page else {
         return String::new();
-    }
+    };
 
-    let mut page = String::new();
-
-    // Open a page block with title page margins (wider top/bottom for centering).
-    // When the body has numbering on, explicitly override with `numbering: none`
-    // so the title page prints without a page number (Hollywood convention).
-    if page_numbers {
-        page.push_str(
-            "#page(margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 2.5cm), numbering: none)[\n",
-        );
+    let numbering = if page_numbers {
+        ", numbering: none"
     } else {
-        page.push_str("#page(margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 2.5cm))[\n");
-    }
+        ""
+    };
+    let mut page = format!("#page(margin: 0pt{numbering})[\n");
 
-    // --- Centered section: eyebrow + title + tagline + asterism + credits ---
-    // Wrap in `#block(breakable: false)` so a long title + many credit lines
-    // can never silently split across two pages. If the content truly
-    // overflows the title page, Typst will emit a warning — preferable to
-    // a halved title page that a writer might not notice.
-    //
-    // Vocabulary borrowed from the in-app SceneCardsView "editorial
-    // masthead" hero: a tracked-caps eyebrow flanked by hairlines above
-    // the title, a confidently weighted title, an asterism (· · ·)
-    // divider before the credits block, and small-caps tracked credit
-    // labels instead of plain italic.
-    page.push_str("  #block(breakable: false, width: 100%)[\n");
-    page.push_str("  #align(center)[\n");
-    // Was 8cm — pushed the title block past the optical centre and
-    // left the cover feeling bottom-heavy. 5cm puts the eyebrow in
-    // the upper-third zone where book covers traditionally sit
-    // their masthead, with breathing room above and credits +
-    // contact strip naturally falling into the lower half.
-    page.push_str("    #v(5cm)\n");
-
-    // Eyebrow — "A SCREENPLAY" set in tracked small caps, flanked by
-    // 18mm hairline rules. Uses Typst boxes with a top stroke so the
-    // rules sit on the baseline rather than slicing through the
-    // text. luma(150) keeps them quiet against the page.
-    page.push_str(
-        "    #box(width: 18mm, baseline: -3pt)[#line(length: 100%, stroke: 0.5pt + luma(150))]\n",
-    );
-    page.push_str("    #h(0.7em)\n");
-    page.push_str(
-        "    #text(size: 9pt, weight: \"bold\", tracking: 0.2em, fill: luma(120))[A SCREENPLAY]\n",
-    );
-    page.push_str("    #h(0.7em)\n");
-    page.push_str(
-        "    #box(width: 18mm, baseline: -3pt)[#line(length: 100%, stroke: 0.5pt + luma(150))]\n",
-    );
-    page.push_str("    #v(0.9cm)\n");
-
-    // Title — bumped 24pt → 28pt with subtle tracking so the uppercase
-    // characters breathe. Bold weight stays for confidence.
-    // Escape the title so any Typst special characters (like # or $)
-    // are rendered literally.
+    // `place` puts things at an exact spot without moving anything else
     page.push_str(&format!(
-        "    #text(size: 28pt, weight: \"bold\", tracking: 0.04em)[{}]\n",
-        escape_typst(meta.title.trim())
+        "  #place(top + left, image(bytes({}), format: \"svg\", width: 100%))\n",
+        typst_string(&front.art)
     ));
-
-    // Tagline / logline — italic, muted, tight under the title.
-    // Optional; only emitted when the writer has filled it in (#14).
-    if !meta.tagline.trim().is_empty() {
-        page.push_str("    #v(0.55cm)\n");
+    for line in &front.lines {
+        // With both edges at the baseline, `dy` is the line the letters stand
+        // on. The wide box stops Typst from breaking the line a second time.
         page.push_str(&format!(
-            "    #text(size: 12pt, style: \"italic\", fill: luma(90))[{}]\n",
-            escape_typst(meta.tagline.trim())
+            "  #place(top + left, dx: {:.2}pt, dy: {:.2}pt, box(width: 2000pt, text(size: {:.2}pt, weight: {}, fill: rgb({}), top-edge: \"baseline\", bottom-edge: \"baseline\", {})))\n",
+            line.x,
+            line.y,
+            line.size,
+            if line.bold { 700 } else { 400 },
+            typst_string(&line.color),
+            typst_string(&line.text),
         ));
     }
 
-    // Generate credit lines from author and director fields.
-    // Uses format_credit_lines() to handle "Written by", "Directed by",
-    // or combined "Written and Directed by" when they're the same
-    // person.
-    let credits = format_credit_lines(&meta.author, &meta.director);
-    if !credits.is_empty() {
-        // Asterism (· · ·) — classical print divider between the
-        // title block and the credits block. Bumped 14pt → 18pt so
-        // the three dots have presence as a divider; at 14pt they
-        // read as a small typographic afterthought rather than the
-        // intentional "end of one zone, beginning of another" mark
-        // they're meant to be. luma(170) keeps them ornamental.
-        page.push_str("    #v(0.9cm)\n");
-        page.push_str("    #text(size: 18pt, fill: luma(170), tracking: 0.4em)[· · ·]\n");
-        page.push_str("    #v(0.9cm)\n");
-
-        for (i, (label, name)) in credits.iter().enumerate() {
-            if i > 0 {
-                page.push_str("    #v(0.7cm)\n");
-            }
-            // Label — small caps, tracked, no italic. Mirrors the
-            // hero eyebrow vocabulary.
-            page.push_str(&format!(
-                "    #text(size: 9pt, weight: \"bold\", tracking: 0.18em, fill: luma(125))[{}]\n",
-                escape_typst(&label.to_uppercase())
-            ));
-            page.push_str("    #v(0.35cm)\n");
-            // Name — Courier Prime so the credit reads as a typed
-            // imprint (matches the wordmark / scene-card / running
-            // header vocabulary). 14pt Courier is roughly the
-            // visual size of 16pt Latin text since Courier glyphs
-            // are wider per-character. Slight tracking gives the
-            // credit the considered-set feel rather than typed-out.
-            page.push_str(&format!(
-                "    #text(font: \"Courier Prime\", size: 14pt, tracking: 0.04em)[{}]\n",
-                escape_typst(name)
-            ));
-        }
-    }
-
-    page.push_str("  ]\n"); // close #align(center)
-    page.push_str("  ]\n"); // close #block(breakable: false)
-
-    // --- Bottom-left section: contact info + draft line + registration ---
-    // Only show if at least one of contact / draft / registration is present.
-    let has_contact = !meta.contact.trim().is_empty();
-    let has_draft = meta.draft_number > 0 || !meta.draft_date.trim().is_empty();
-    let has_registration = !meta.registration_number.trim().is_empty();
-
-    if has_contact || has_draft || has_registration {
-        page.push_str("  #align(left)[\n");
-        // `#v(1fr)` pushes this content to the bottom of the page.
-        // `1fr` is a Typst "fractional" unit — it expands to fill available space.
-        page.push_str("    #v(1fr)\n");
-
-        // Hairline rule above the contact block — visually anchors
-        // the contact / draft / registration strip to the page so
-        // it reads as a deliberate footer rather than text floating
-        // disconnected at the bottom-left. 35% width keeps it short
-        // and discreet, matching the eyebrow rule weight (0.5pt).
-        page.push_str("    #line(length: 35%, stroke: 0.5pt + luma(180))\n    #v(0.35cm)\n");
-
-        if has_contact {
-            // Split multi-line contact info by newlines and join with Typst line breaks.
-            // `\` at the end of a line in Typst creates a line break (like <br> in HTML).
-            let contact_lines: Vec<String> =
-                meta.contact.trim().lines().map(escape_typst).collect();
-            page.push_str(&format!(
-                "    #text(size: 10pt)[{}]\n",
-                contact_lines.join("\\\n")
-            ));
-        }
-
-        if has_draft {
-            page.push_str("    #v(0.3cm)\n");
-
-            // Build the draft line: "Draft N" optionally followed by " — DATE"
-            let mut draft_line = String::new();
-            if meta.draft_number > 0 {
-                draft_line.push_str(&format!("Draft {}", meta.draft_number));
-            }
-            if !meta.draft_date.trim().is_empty() {
-                if !draft_line.is_empty() {
-                    // " — " is an em dash separator between draft number and date
-                    draft_line.push_str(" \\u{2014} ");
-                }
-                draft_line.push_str(&escape_typst(meta.draft_date.trim()));
-            }
-            page.push_str(&format!("    #text(size: 10pt)[{}]\n", draft_line));
-        }
-
-        // Registration / copyright number — subtle, mirrors the draft line
-        // style so it clearly belongs with the document identifiers rather
-        // than contact info (issue #14).
-        if has_registration {
-            page.push_str("    #v(0.3cm)\n");
-            page.push_str(&format!(
-                "    #text(size: 10pt, fill: luma(110))[Reg: {}]\n",
-                escape_typst(meta.registration_number.trim())
-            ));
-        }
-
-        page.push_str("  ]\n"); // close #align(left)
-    }
-
-    // --- Footnote: centered, italic, at the very bottom of the page ---
-    // Typical use: confidentiality line, "based on" credit, dedication.
-    // Placed inside its own `#place(bottom + center)` so it sits against the
-    // page margin without disturbing the `#v(1fr)` that pins the contact
-    // block above it (issue #14).
-    if !meta.footnote.trim().is_empty() {
-        page.push_str(&format!(
-            "  #place(bottom + center, dy: -0.2cm)[\n    #text(size: 9pt, style: \"italic\", fill: luma(120))[{}]\n  ]\n",
-            escape_typst(meta.footnote.trim())
-        ));
-    }
-
-    // Restart page numbering for the screenplay body — the title page is
-    // unnumbered, and by convention the first page of the script itself
-    // reads as page 1. The reset MUST fire inside the title page's content
-    // (before the `]` that closes `#page(...)[...]`) so that the subsequent
-    // `#pagebreak()` steps the counter from 0 to 1 on the first body page.
-    // Placing it after the pagebreak would run on the body's first page
-    // — the header for that page has already been laid out with the
-    // pre-update value, so the first body page would show "2" and the
-    // second body page would show "1". See the bug report on #35.
+    // The counter must be set inside this page. After the page break it would
+    // be too late: the header of the next page is already laid out by then (#35).
     if page_numbers {
         page.push_str("  #counter(page).update(0)\n");
     }
-    page.push_str("]\n"); // close #page(...)
-    page.push_str("#pagebreak()\n\n");
+    page.push_str("]\n#pagebreak()\n\n");
 
     page
 }
@@ -2028,7 +1874,7 @@ pub fn generate_prose_section_markup(
   ]
 ]
 "#,
-            escape_typst(meta.draft_date.trim())
+            escape_typst(&format_draft_date(&meta.draft_date))
         ));
     }
 
@@ -2186,7 +2032,7 @@ pub fn generate_scene_cards_markup(
   ]
 ]
 "#,
-            escape_typst(meta.draft_date.trim())
+            escape_typst(&format_draft_date(&meta.draft_date))
         ));
     }
 
@@ -2547,7 +2393,7 @@ pub fn generate_shoot_list_markup(
   ]
 ]
 "#,
-            escape_typst(meta.draft_date.trim())
+            escape_typst(&format_draft_date(&meta.draft_date))
         ));
     }
 
@@ -2747,7 +2593,7 @@ mod tests {
     // `use super::*` brings everything from the parent module (pdf.rs) into scope
     // so we can call its functions in our tests.
     use super::*;
-    use crate::screenplay::document::ScreenplayMeta;
+    use crate::screenplay::document::{FrontPage, FrontPageLine, ScreenplayMeta, TitleArt};
     use serde_json::json;
 
     /// Creates a default (empty) ScreenplayMeta for tests that don't need title page data.
@@ -3390,5 +3236,65 @@ mod tests {
             }
             _ => panic!("Expected Standalone"),
         }
+    }
+
+    #[test]
+    fn draft_date_is_written_out() {
+        assert_eq!(format_draft_date(" 2026-03-08 "), "8 March 2026");
+        assert_eq!(format_draft_date("Third draft"), "Third draft");
+    }
+
+    /// A front page as the app sends it, with quotes and a backslash in it.
+    fn front_page() -> FrontPage {
+        FrontPage {
+            art: r##"<svg xmlns="http://www.w3.org/2000/svg" width='595' height='842'><path d='M0 9H90' stroke='#23283a'/></svg>"##.to_string(),
+            lines: vec![FrontPageLine {
+                text: r#"അവസാന "ബസ്" \ #1"#.to_string(),
+                x: 48.0,
+                y: 540.5,
+                size: 72.0,
+                bold: true,
+                color: "#16181d".to_string(),
+            }],
+        }
+    }
+
+    #[test]
+    fn front_page_prints_as_the_app_set_it() {
+        let mut meta = ScreenplayMeta::default();
+        assert!(generate_title_page_markup(&meta, false).is_empty());
+
+        meta.front_page = Some(front_page());
+        let markup = generate_title_page_markup(&meta, true);
+        assert!(markup.contains("dx: 48.00pt, dy: 540.50pt"));
+        assert!(markup.contains("numbering: none"));
+
+        let fonts = crate::fonts::bundled_fonts();
+        let pdf = compile_markup_to_pdf(
+            &format!("#set page(paper: \"a4\")\n{markup}Body"),
+            &FontData {
+                regular: fonts[0].regular,
+                bold: fonts[0].bold,
+            },
+        );
+        assert!(pdf.is_ok(), "{:?}", pdf.err());
+    }
+
+    /// The file keeps what the writer chose, never the finished page.
+    #[test]
+    fn front_page_is_not_saved_in_the_script() {
+        let mut meta = ScreenplayMeta::default();
+        assert!(!serde_json::to_string(&meta).unwrap().contains("title_art"));
+        meta.front_page = Some(front_page());
+        meta.title_art = Some(TitleArt {
+            layout: "cover".to_string(),
+            design: "rain".to_string(),
+            color: "monsoon".to_string(),
+            seed: 42,
+        });
+        let saved = serde_json::to_string(&meta).unwrap();
+        assert!(!saved.contains("front_page"));
+        let loaded: ScreenplayMeta = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.title_art.unwrap().color, "monsoon");
     }
 }

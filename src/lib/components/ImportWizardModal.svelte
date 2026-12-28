@@ -2,12 +2,16 @@
 	import { focusTrap } from '$lib/actions/focusTrap';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 
+	import Icon from './Icon.svelte';
+	import Spinner from './Spinner.svelte';
+
 	type Format = 'fountain' | 'fdx';
 	type Destination = 'film' | 'episode';
 
 	interface Props {
 		open: boolean;
-		onStart: (format: Format, asEpisode: boolean) => void | Promise<void>;
+		/** Asks for the file and reads it. False when no file was chosen. */
+		onStart: (format: Format, asEpisode: boolean) => Promise<boolean>;
 	}
 
 	let { open = $bindable(false), onStart }: Props = $props();
@@ -23,7 +27,7 @@
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
-			open = false;
+			handleCancel();
 		} else if (event.key === 'Enter') {
 			const target = event.target as HTMLElement | null;
 			if (target?.tagName !== 'BUTTON') {
@@ -35,33 +39,49 @@
 
 	function handleBackdropClick(event: MouseEvent) {
 		if (event.target === event.currentTarget) {
-			open = false;
+			handleCancel();
 		}
 	}
 
-	function handleContinue() {
-		open = false;
-		void onStart(format, destination === 'episode');
+	let working = $state(false);
+
+	async function handleContinue() {
+		if (working) return;
+		working = true;
+		try {
+			// Without a file the window stays, so the choices are not lost
+			if (await onStart(format, destination === 'episode')) open = false;
+		} finally {
+			working = false;
+		}
 	}
 
 	function handleCancel() {
-		open = false;
+		if (!working) open = false;
 	}
 
 	// focusTrap lands on the first focusable descendant (the close
 	// button, in source order). Override so initial focus lands on the
 	// first meaningful choice instead.
-	let firstFormatBtn: HTMLButtonElement | undefined = $state(undefined);
+	let firstChoices = $state<HTMLElement | null>(null);
 	$effect(() => {
 		if (open) {
-			queueMicrotask(() => firstFormatBtn?.focus());
+			// The series may have been closed since the last time
+			if (!isSeries) destination = 'film';
+			queueMicrotask(() => firstChoices?.querySelector('button')?.focus());
 		}
 	});
 </script>
 
+{#snippet choice(name: string, about: string, on: boolean, pick: () => void, off = false)}
+	<button type="button" class="choice" aria-pressed={on} disabled={off || working} onclick={pick}>
+		<span>{name}</span><small>{about}</small>
+	</button>
+{/snippet}
+
 {#if open}
 	<div
-		class="modal-backdrop"
+		class="window-backdrop"
 		onclick={handleBackdropClick}
 		onkeydown={handleKeydown}
 		role="dialog"
@@ -69,344 +89,109 @@
 		aria-labelledby="import-wizard-title"
 		tabindex="-1"
 	>
-		<div class="modal-card import-wizard-card" use:focusTrap>
-			<header class="wizard-header">
-				<div class="header-text">
-					<h2 id="import-wizard-title" class="display-title">Import a screenplay</h2>
-					<p class="wizard-deck">Pick a format and where it lands.</p>
-				</div>
-				<button class="btn-close" onclick={handleCancel} aria-label="Close import wizard"
-					>&times;</button
-				>
-			</header>
+		<div class="small-window import" use:focusTrap>
+			<h2 id="import-wizard-title" class="display-title">Import a script</h2>
+			<button
+				type="button"
+				class="window-close"
+				onclick={handleCancel}
+				disabled={working}
+				aria-label="Close import"><Icon name="close" /></button
+			>
 
-			<div class="wizard-body">
-				<!-- role=group + aria-labelledby over <fieldset> because
-             fieldset's browser-default sizing collapsed the flex gaps. -->
-				<div class="wizard-section" role="group" aria-labelledby="wizard-format-label">
-					<div id="wizard-format-label" class="section-label">Format</div>
-					<div class="card-grid">
-						<button
-							type="button"
-							class="choice-card"
-							class:active={format === 'fountain'}
-							aria-pressed={format === 'fountain'}
-							bind:this={firstFormatBtn}
-							onclick={() => {
-								format = 'fountain';
-							}}
-						>
-							<span class="choice-name">Fountain</span>
-							<span class="choice-sub"
-								>Plain-text screenplay format. Highland, Slugline, WriterDuet, Beat.</span
-							>
-						</button>
-						<button
-							type="button"
-							class="choice-card"
-							class:active={format === 'fdx'}
-							aria-pressed={format === 'fdx'}
-							onclick={() => {
-								format = 'fdx';
-							}}
-						>
-							<span class="choice-name">Final Draft</span>
-							<span class="choice-sub"
-								>XML format from Final Draft 8 onward — <code>.fdx</code> files.</span
-							>
-						</button>
-					</div>
-				</div>
-
-				<div class="wizard-section" role="group" aria-labelledby="wizard-destination-label">
-					<div id="wizard-destination-label" class="section-label">Destination</div>
-					<div class="card-grid">
-						<button
-							type="button"
-							class="choice-card"
-							class:active={destination === 'film'}
-							aria-pressed={destination === 'film'}
-							onclick={() => {
-								destination = 'film';
-							}}
-						>
-							<span class="choice-name">As a new film</span>
-							<span class="choice-sub">Replaces the current document.</span>
-						</button>
-						<button
-							type="button"
-							class="choice-card"
-							class:active={destination === 'episode'}
-							class:disabled={!isSeries}
-							aria-pressed={destination === 'episode'}
-							aria-disabled={!isSeries}
-							disabled={!isSeries}
-							onclick={() => {
-								if (isSeries) destination = 'episode';
-							}}
-						>
-							<span class="choice-name">
-								As an episode{#if isSeries}
-									of <em class="series-em">{seriesTitle}</em>{/if}
-							</span>
-							<span class="choice-sub">
-								{#if isSeries}
-									Appended to the end of your series.
-								{:else}
-									Open a series first to import as an episode.
-								{/if}
-							</span>
-						</button>
-					</div>
+			<div role="group" aria-labelledby="import-from">
+				<h3 id="import-from">Where was it written?</h3>
+				<div class="pair" bind:this={firstChoices}>
+					{@render choice(
+						'Fountain',
+						'Highland, Slugline, Beat and others. Files end in .fountain',
+						format === 'fountain',
+						() => (format = 'fountain')
+					)}
+					{@render choice(
+						'Final Draft',
+						'Version 8 or later. Files end in .fdx',
+						format === 'fdx',
+						() => (format = 'fdx')
+					)}
 				</div>
 			</div>
 
-			<footer class="wizard-footer">
-				<button class="btn-ghost" onclick={handleCancel}>Cancel</button>
-				<div class="footer-spacer"></div>
-				<button class="btn-primary" onclick={handleContinue}> Choose file… </button>
-			</footer>
+			<div role="group" aria-labelledby="import-to">
+				<h3 id="import-to">Where should it go?</h3>
+				<div class="pair">
+					{@render choice(
+						'A new film',
+						'Opens in place of the script you have open',
+						destination === 'film',
+						() => (destination = 'film')
+					)}
+					{@render choice(
+						'A new episode',
+						isSeries ? `Added at the end of ${seriesTitle}` : 'Open a series first',
+						destination === 'episode',
+						() => (destination = 'episode'),
+						!isSeries
+					)}
+				</div>
+			</div>
+
+			<div class="window-foot">
+				<button type="button" onclick={handleCancel} disabled={working}>Cancel</button>
+				<button
+					type="button"
+					class="main"
+					onclick={handleContinue}
+					disabled={working}
+					aria-busy={working}
+					>{#if working}<Spinner size={16} />{/if}Choose a file</button
+				>
+			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: var(--backdrop);
-		backdrop-filter: var(--backdrop-blur);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--modal-z, 1000);
+	.import {
+		width: 620px;
 	}
-
-	.import-wizard-card {
-		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--modal-radius);
-		box-shadow: var(--modal-shadow);
-		width: var(--modal-w-base);
-		max-width: calc(100vw - 32px);
-		max-height: calc(100vh - 64px);
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		animation: card-in var(--modal-anim-duration, 150ms) ease-out;
+	h3 {
+		margin-bottom: 12px;
+		font: 700 17px/1.4 var(--display-font);
 	}
-
-	@keyframes card-in {
-		from {
-			transform: translateY(8px) scale(0.98);
-			opacity: 0;
-		}
-		to {
-			transform: translateY(0) scale(1);
-			opacity: 1;
-		}
-	}
-
-	.wizard-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 16px;
-		padding: var(--modal-padding) var(--modal-padding) 8px;
-	}
-
-	.header-text {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.wizard-deck {
-		margin: 10px 0 0;
-		font-family: var(--ui-font);
-		font-size: 13.5px;
-		line-height: 1.4;
-		color: var(--text-muted);
-	}
-
-	.btn-close {
-		background: transparent;
-		border: none;
-		color: var(--text-muted);
-		font-size: 24px;
-		line-height: 1;
-		cursor: pointer;
-		padding: 4px 8px;
-		border-radius: var(--radius-sm);
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-close:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.wizard-body {
-		padding: 22px var(--modal-padding) 24px;
-		display: flex;
-		flex-direction: column;
-		gap: 28px;
-		overflow-y: auto;
-	}
-
-	.wizard-section {
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-
-	.section-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		color: var(--text-muted);
-		font-weight: 600;
-		line-height: 1;
-	}
-
-	.card-grid {
+	.pair {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 12px;
-		align-items: stretch;
 	}
-
-	.choice-card {
+	.choice {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
-		text-align: left;
-		gap: 6px;
-		padding: 14px 16px;
-		background: var(--surface-base);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--radius);
-		cursor: pointer;
-		font-family: var(--ui-font);
-		color: var(--text-primary);
-		/* min-height keeps a row of two short subs from reading as
-       underweight; align-items:stretch on the grid handles unequal
-       heights between the row's two cards. */
+		gap: 4px;
 		min-height: 92px;
-		transition:
-			background 120ms ease,
-			border-color 120ms ease,
-			color 120ms ease;
-	}
-
-	.choice-card:hover:not(.disabled) {
-		background: var(--surface-hover);
-		border-color: var(--border-strong, var(--border-medium));
-	}
-
-	.choice-card.active {
-		background: var(--accent-muted, color-mix(in srgb, var(--accent) 14%, transparent));
-		border-color: var(--accent);
-	}
-
-	.choice-card.disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-
-	.choice-card:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
-	.choice-name {
-		font-size: 13.5px;
-		font-weight: 600;
-		line-height: 1.25;
-	}
-
-	.choice-name :global(.series-em) {
-		color: var(--accent);
-		font-weight: 600;
-	}
-
-	.choice-sub {
-		font-size: 12px;
-		color: var(--text-muted);
-		line-height: 1.4;
-	}
-
-	.choice-sub code {
-		font-family: 'Courier Prime', 'Courier New', monospace;
-		font-size: 12px;
-		background: var(--surface-hover);
-		padding: 0 4px;
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-	}
-
-	.wizard-footer {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 14px var(--modal-padding);
-		border-top: 1px solid var(--border-subtle);
-		background: var(--surface-float);
-	}
-
-	.footer-spacer {
-		flex: 1;
-	}
-
-	.btn-ghost {
-		height: 32px;
-		padding: 0 14px;
-		border-radius: var(--radius-sm);
-		border: 1px solid transparent;
-		background: transparent;
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-ghost:hover {
-		background: var(--surface-hover);
+		padding: 15px 17px;
+		border: 2px solid var(--border-subtle);
+		border-radius: 14px;
+		background: none;
 		color: var(--text-primary);
-	}
-
-	.btn-primary {
-		height: 32px;
-		padding: 0 18px;
-		border-radius: var(--radius-sm);
-		border: 1px solid transparent;
-		background: var(--primary);
-		color: var(--text-on-accent, white);
-		font-family: var(--ui-font);
-		font-size: 13px;
-		font-weight: 500;
+		font: 600 15px/1.4 var(--ui-font);
+		text-align: left;
 		cursor: pointer;
-		transition: background 120ms ease;
 	}
-
-	.btn-primary:hover {
-		background: var(--primary-hover);
+	small {
+		font-size: 12.5px;
+		font-weight: 400;
+		color: var(--text-secondary);
 	}
-
-	.btn-primary:focus-visible,
-	.btn-ghost:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	.choice:hover:not(:disabled) {
+		border-color: var(--border-strong);
 	}
-
-	@media (max-width: 540px) {
-		.card-grid {
-			grid-template-columns: 1fr;
-		}
+	.choice[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--accent-muted);
+	}
+	.choice:disabled {
+		cursor: default;
+		opacity: 0.55;
 	}
 </style>

@@ -13,10 +13,13 @@
 		"windows": [
 			{
 				"title": "Scriptty",
-				"width": 800,
-				"height": 600,
+				"width": 1200,
+				"height": 800,
+				"minWidth": 900,
+				"minHeight": 600,
+				"center": true,
 				"resizable": true,
-				"maximized": true
+				"visible": false
 			}
 		],
 		"security": {

@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { focusTrap } from '$lib/actions/focusTrap';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
+	import ElementIcon, { hasElementIcon } from './ElementIcon.svelte';
+	import Icon from './Icon.svelte';
+	import Spinner from './Spinner.svelte';
 	import { parsePastedScript } from '$lib/editor/parsePastedScript';
 
 	let {
@@ -20,26 +24,7 @@
 		return parsePastedScript(pasted);
 	});
 
-	/** Per-element label for the preview — abbreviated so the legend reads
-	 *  as a vertical strip of glyphs alongside the rendered text. */
-	function elementLabel(type: string): string {
-		switch (type) {
-			case 'scene_heading':
-				return 'SCENE';
-			case 'character':
-				return 'CHAR';
-			case 'parenthetical':
-				return 'PAREN';
-			case 'dialogue':
-				return 'DIAL';
-			case 'transition':
-				return 'TRANS';
-			case 'action':
-				return 'ACTION';
-			default:
-				return type.toUpperCase();
-		}
-	}
+	let working = $state(false);
 
 	function elementText(node: { type: string; content?: Array<{ text?: string }> }): string {
 		return (node.content ?? []).map((c) => c.text ?? '').join('');
@@ -59,7 +44,12 @@
 
 	async function handleConfirm() {
 		if (!parsed) return;
-		await onConfirm(parsed);
+		working = true;
+		try {
+			await onConfirm(parsed);
+		} finally {
+			working = false;
+		}
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -77,65 +67,63 @@
 
 {#if open}
 	<div
-		class="modal-backdrop"
-		onclick={handleBackdropClick}
+		class="window-backdrop"
+		onclick={(event) => {
+			// A stray click should not throw away what was pasted
+			if (!pasted.trim()) handleBackdropClick(event);
+		}}
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="paste-title"
 		tabindex="-1"
 	>
-		<div class="modal-card paste-card" use:focusTrap>
-			<div class="modal-header">
-				<div class="header-text">
-					<h2 class="display-title">Paste a script</h2>
-				</div>
-				<button class="btn-close" onclick={handleCancel} aria-label="Close">&times;</button>
+		<div class="small-window paste" use:focusTrap>
+			<div>
+				<h2 id="paste-title" class="display-title">Paste a script</h2>
+				<p>
+					Paste from an email, a document or a chat. Scriptty finds the scenes, names and dialogue.
+					A Malayalam name needs a colon after it, like <b>രമേശ്:</b>
+				</p>
 			</div>
+			<button type="button" class="window-close" onclick={handleCancel} aria-label="Close paste"
+				><Icon name="close" /></button
+			>
 
-			<p class="hint">
-				Scriptty detects scene headings (<code>INT.</code>/<code>EXT.</code>), character names
-				(Latin <code>ALL CAPS</code>, or Malayalam names suffixed with <code>:</code> like
-				<code>രമേശ്:</code>), dialogue, parentheticals, and transitions. The preview shows what was
-				detected — refine in the editor after.
-			</p>
-
-			<div class="paste-grid">
+			<div class="sides">
 				<textarea
 					bind:this={textareaEl}
 					bind:value={pasted}
-					class="paste-input"
-					placeholder={`INT. KITCHEN — DAY
-
-JOHN
-(softly)
-We need to talk.
-
-JANE
-About what?
-
-CUT TO:`}
+					onkeydown={typeMalayalam}
+					aria-label="Script to paste"
+					placeholder="Paste here"
 					spellcheck="false"></textarea>
 
-				<div class="preview" aria-label="Parsed preview">
+				<div class="found" role="region" aria-label="What Scriptty found">
 					{#if parsed && parsed.content.length > 0}
-						<ol class="preview-list">
+						<ol>
 							{#each parsed.content as node, i (i)}
-								<li class="preview-item" data-type={node.type}>
-									<span class="preview-label">{elementLabel(node.type)}</span>
-									<span class="preview-text">{elementText(node) || '(empty)'}</span>
+								<li data-type={node.type}>
+									{#if hasElementIcon(node.type)}<ElementIcon type={node.type} size={16} />{/if}
+									<span>{elementText(node)}</span>
 								</li>
 							{/each}
 						</ol>
 					{:else}
-						<p class="preview-empty">Preview appears here once you paste.</p>
+						<p>What Scriptty finds shows here. You can correct it on the page afterwards.</p>
 					{/if}
 				</div>
 			</div>
 
-			<div class="modal-footer">
-				<button class="btn-ghost" onclick={handleCancel}>Cancel</button>
-				<button class="btn-primary" onclick={handleConfirm} disabled={!parsed}
-					>Open as Screenplay</button
+			<div class="window-foot">
+				<button type="button" onclick={handleCancel}>Cancel</button>
+				<button
+					type="button"
+					class="main"
+					onclick={handleConfirm}
+					disabled={!parsed || working}
+					aria-busy={working}
+					>{#if working}<Spinner size={16} />{/if}Open as a script</button
 				>
 			</div>
 		</div>
@@ -143,242 +131,83 @@ CUT TO:`}
 {/if}
 
 <style>
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: var(--backdrop);
-		backdrop-filter: var(--backdrop-blur);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--modal-z-stacked);
-		font-family: var(--ui-font);
+	.paste {
+		width: 900px;
 	}
-
-	/* Wider than the standard modal — the preview pane needs room to read. */
-	.paste-card {
-		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--modal-radius);
-		padding: var(--modal-padding);
-		width: 720px;
-		max-width: 92vw;
-		max-height: 86vh;
-		box-shadow: var(--modal-shadow);
-		animation: modal-in var(--modal-anim-duration) ease-out;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		overflow: hidden;
-	}
-
-	@keyframes modal-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
-		}
-	}
-
-	.modal-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-	}
-
-	.header-text {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.btn-close {
-		width: 28px;
-		height: 28px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 18px;
-		line-height: 1;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-close:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.hint {
-		margin: 0;
-		font-size: 12px;
-		color: var(--text-muted);
-		line-height: 1.5;
-	}
-
-	.hint code {
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 12px;
-		padding: 1px 5px;
-		border-radius: 2px;
-		background: var(--accent-warm-muted);
-		color: var(--text-primary);
-		letter-spacing: 0.01em;
-	}
-
-	.paste-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 12px;
-		flex: 1;
-		min-height: 320px;
-		max-height: 56vh;
-	}
-
-	.paste-input {
-		background: var(--surface-base);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--radius);
-		padding: 12px;
-		color: var(--text-primary);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		font-size: 13px;
-		line-height: 1.5;
-		outline: none;
-		resize: none;
-		transition: border-color 120ms ease;
-	}
-
-	.paste-input:focus {
-		border-color: var(--accent);
-	}
-
-	.preview {
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius);
-		padding: 8px;
-		overflow-y: auto;
-	}
-
-	.preview-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.preview-item {
-		display: grid;
-		grid-template-columns: 60px 1fr;
-		gap: 8px;
-		padding: 4px 6px;
-		border-radius: var(--radius-sm);
-		align-items: baseline;
-	}
-
-	.preview-item:hover {
-		background: var(--surface-hover);
-	}
-
-	.preview-label {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* Color the labels per element type so the parsed structure is visible
-     at a glance — saves the writer from reading every row to spot what
-     was misclassified. */
-	.preview-item[data-type='scene_heading'] .preview-label,
-	.preview-item[data-type='transition'] .preview-label {
-		color: var(--accent);
-	}
-
-	.preview-item[data-type='character'] .preview-label,
-	.preview-item[data-type='parenthetical'] .preview-label,
-	.preview-item[data-type='dialogue'] .preview-label {
-		color: var(--accent-warm);
-	}
-
-	.preview-text {
-		font-size: 12px;
-		color: var(--text-primary);
-		font-family: var(--editor-font-en), ui-monospace, monospace;
-		overflow-wrap: anywhere;
-	}
-
-	.preview-item[data-type='scene_heading'] .preview-text,
-	.preview-item[data-type='character'] .preview-text,
-	.preview-item[data-type='transition'] .preview-text {
-		text-transform: uppercase;
-	}
-
-	.preview-empty {
-		margin: 0;
-		padding: 24px 12px;
-		text-align: center;
-		font-size: 12px;
-		color: var(--text-muted);
-	}
-
-	.modal-footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-	}
-
-	.btn-ghost,
-	.btn-primary {
-		height: 30px;
-		padding: 0 14px;
-		border-radius: var(--radius-sm);
-		font-size: 13px;
-		font-family: inherit;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-ghost {
-		background: transparent;
-		border: 1px solid var(--border-medium);
+	.paste p {
+		max-width: 62ch;
+		margin-top: 6px;
+		font-size: 14px;
+		line-height: 1.6;
 		color: var(--text-secondary);
 	}
-
-	.btn-ghost:hover {
-		background: var(--surface-hover);
+	.sides {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 16px;
+		height: min(420px, 100vh - 330px);
+		min-height: 180px;
+	}
+	textarea,
+	.found {
+		overflow-y: auto;
+		padding: 16px 18px;
+		border: 1px solid var(--border-medium);
+		border-radius: 14px;
+		font:
+			400 14px/1.6 'Courier Prime',
+			var(--display-font),
+			monospace;
+		overflow-wrap: anywhere;
+	}
+	textarea {
+		resize: none;
+		background: var(--surface-base);
 		color: var(--text-primary);
 	}
-
-	.btn-primary {
-		background: var(--primary);
-		border: 1px solid var(--primary);
-		color: var(--text-on-primary);
-		font-weight: 500;
+	textarea::placeholder {
+		color: var(--text-muted);
 	}
-
-	.btn-primary:hover {
-		filter: brightness(1.05);
+	/* The page the pasted words turn into */
+	.found {
+		border-color: transparent;
+		background: var(--page-bg);
+		color: var(--text-on-page);
 	}
-
-	.btn-primary:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+	.found p {
+		margin: 0;
+		font-family: var(--ui-font);
+		color: var(--text-on-page-muted);
+	}
+	ol {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: grid;
+		grid-template-columns: 16px 1fr;
+		gap: 12px;
+		align-items: start;
+	}
+	li :global(svg) {
+		margin-top: 3px;
+		opacity: 0.6;
+	}
+	[data-type='scene_heading'],
+	[data-type='character'] {
+		font-weight: 700;
+	}
+	[data-type='dialogue'] span,
+	[data-type='parenthetical'] span {
+		padding-left: 20px;
+	}
+	[data-type='character'] span {
+		padding-left: 50px;
+	}
+	[data-type='transition'] span {
+		text-align: right;
 	}
 </style>

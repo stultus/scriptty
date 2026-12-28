@@ -1,14 +1,28 @@
 <script lang="ts">
+	import {
+		describePages,
+		pagesFor,
+		pagesForNode,
+		toEighths,
+		type ScriptNode
+	} from '$lib/screenplayLength';
 	import { invoke } from '@tauri-apps/api/core';
 	// `open` would collide with the bindable `open` prop below — alias it.
 	import { save, open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { writeFile } from '@tauri-apps/plugin-fs';
 	import {
 		documentStore,
+		fontFamilyOf,
 		type ScreenplayDocument,
 		type ScreenplayMeta
 	} from '$lib/stores/documentStore.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
+	import { artFor } from '$lib/titleArt';
+	import { printFrontPage, ribbonScenes } from '$lib/frontPage';
+	import TitlePage from './TitlePage.svelte';
+	import Icon, { type IconName } from './Icon.svelte';
+	import Spinner from './Spinner.svelte';
+	import ExportPage, { type PageKind } from './ExportPage.svelte';
 
 	let {
 		open = $bindable(false),
@@ -69,6 +83,28 @@
 	let charactersBelowHeading = $state(
 		documentStore.activeSettings?.show_characters_below_header ?? false
 	);
+
+	/** What kind of file to make. Everything except the scene range is only for
+	 *  the PDF, so the window shows just what the chosen kind can use. */
+	let fileType = $state<'pdf' | 'fountain' | 'text'>('pdf');
+	const FILE_TYPES: {
+		id: 'pdf' | 'fountain' | 'text';
+		name: string;
+		use: string;
+		icon: IconName;
+		ext: string;
+	}[] = [
+		{ id: 'pdf', name: 'PDF', use: 'To read and print', icon: 'page', ext: 'pdf' },
+		{
+			id: 'fountain',
+			name: 'Fountain',
+			use: 'For other writing apps',
+			icon: 'share',
+			ext: 'fountain'
+		},
+		{ id: 'text', name: 'Plain text', use: 'Opens anywhere', icon: 'rows', ext: 'txt' }
+	];
+	let chosenType = $derived(FILE_TYPES.find((t) => t.id === fileType) ?? FILE_TYPES[0]);
 
 	let exporting = $state(false);
 	let exportingFountain = $state(false);
@@ -244,8 +280,7 @@
 	 * (#124). Walks the same content as buildSceneCardsData but only emits
 	 * scenes that have a non-empty `scheduled_date` on their SceneCard. Each
 	 * row carries the auto-detected location/time/cast count plus the
-	 * page-eighths estimate (1 page ≈ 8 eighths ≈ 3000 chars, so ~375 chars
-	 * per eighth, with a 1-eighth floor so the shortest scenes still register).
+	 * page-eighths estimate (see screenplayLength.ts).
 	 *
 	 * Rows are sorted by (scheduled_date, location_group, scene_number) so
 	 * the backend can group on date / group boundaries with a simple linear
@@ -264,7 +299,7 @@
 		const startNum = doc.settings?.scene_number_start ?? 1;
 		let sceneIndex = -1;
 		let currentSceneCharacters: string[] = [];
-		let currentSceneCharCount = 0;
+		let currentScenePages = 0;
 		let currentSceneHeading = '';
 
 		interface Row extends Record<string, unknown> {
@@ -294,7 +329,7 @@
 				.filter((s) => s.length > 0);
 			const allCast = new Set([...currentSceneCharacters, ...extras]);
 
-			const eighths = Math.max(1, Math.round(currentSceneCharCount / 375));
+			const eighths = toEighths(currentScenePages);
 
 			rows.push({
 				scheduled_date: date,
@@ -313,7 +348,7 @@
 				finalize();
 				sceneIndex++;
 				currentSceneCharacters = [];
-				currentSceneCharCount = 0;
+				currentScenePages = 0;
 				currentSceneHeading = (node.content ?? []).map((c) => c.text ?? '').join('');
 			} else if (node.type === 'character') {
 				const name = (node.content ?? [])
@@ -322,9 +357,7 @@
 					.trim();
 				if (name && !currentSceneCharacters.includes(name)) currentSceneCharacters.push(name);
 			}
-			if (node.content) {
-				currentSceneCharCount += node.content.reduce((sum, c) => sum + (c.text ?? '').length, 0);
-			}
+			currentScenePages += pagesForNode(node, documentStore.currentFont);
 		}
 		finalize();
 
@@ -451,7 +484,9 @@
 			director: uniqueOrBlank((m) => m.director),
 			contact: uniqueOrBlank((m) => m.contact),
 			registration_number: uniqueOrBlank((m) => m.registration_number),
-			footnote: uniqueOrBlank((m) => m.footnote)
+			footnote: uniqueOrBlank((m) => m.footnote),
+			// The first drawing chosen in any episode stands for the series
+			title_art: episodes.find((ep) => ep.meta.title_art)?.meta.title_art
 		};
 
 		return {
@@ -787,8 +822,16 @@
 			const sceneCardsData = includeSceneCards ? buildSceneCardsData(doc) : [];
 			const shootListData = includeShootList ? buildShootListData(doc) : [];
 
+			const frontPage = includeTitlePage
+				? await printFrontPage(
+						doc.meta,
+						doc.content,
+						doc.settings.font,
+						fontFamilyOf(doc.settings.font)
+					)
+				: null;
 			const bytes = await invoke<number[]>('export_combined_pdf', {
-				document: doc,
+				document: { ...doc, meta: { ...doc.meta, front_page: frontPage } },
 				options: {
 					include_title_page: includeTitlePage,
 					include_synopsis: includeSynopsis,
@@ -826,7 +869,92 @@
 			exporting = false;
 		}
 	}
+
+	// ─── What the window shows ───
+
+	let wholeSeries = $derived(isSeriesProject && exportScope === 'series');
+	/** The front page, from the same script that the PDF is made from */
+	let front = $derived.by(() => {
+		if (!open) return null;
+		const doc = buildDocumentForExport();
+		return doc && { meta: doc.meta, scenes: ribbonScenes(doc.content, doc.settings.font) };
+	});
+	let canPickScenes = $derived(
+		sceneCount > 0 &&
+			!wholeSeries &&
+			!(fileType === 'fountain' && isSeriesProject && fountainPerEpisode) &&
+			(fileType !== 'pdf' || includeScreenplay || includeSceneCards)
+	);
+	/** The parts of the PDF in the order they are printed */
+	let parts = $derived<{ kind: PageKind; on: boolean }[]>([
+		{ kind: 'title', on: includeTitlePage },
+		{ kind: format, on: includeScreenplay },
+		{ kind: 'synopsis', on: includeSynopsis },
+		{ kind: 'treatment', on: includeTreatment },
+		{ kind: 'narrative', on: includeNarrative },
+		{ kind: compactSceneCards ? 'cards-compact' : 'cards', on: includeSceneCards },
+		{ kind: 'shoot', on: includeShootList && hasScheduledScenes }
+	]);
+	let printed = $derived(parts.filter((part) => part.on));
+	let previewTitle = $derived(
+		(wholeSeries ? documentStore.document?.series?.title : documentStore.activeMeta?.title) ||
+			'Untitled'
+	);
+	/** How long the screenplay part will be. Only the Hollywood layout can be
+	 *  estimated. */
+	let length = $derived.by(() => {
+		if (!open || !includeScreenplay || format !== 'hollywood') return '';
+		const doc = buildDocumentForExport();
+		const nodes = (doc?.content as { content?: ScriptNode[] } | null)?.content ?? [];
+		return describePages(pagesFor(nodes, documentStore.currentFont));
+	});
+	let nothingChosen = $derived(fileType === 'pdf' && printed.length === 0);
+
+	function runExport() {
+		if (fileType === 'pdf') return handleExport();
+		if (fileType === 'fountain') return handleFountainExport();
+		return handlePlaintextExport();
+	}
 </script>
+
+{#snippet part(
+	name: string,
+	hint: string,
+	icon: IconName,
+	on: boolean,
+	toggle: () => void,
+	available = true
+)}
+	<button
+		type="button"
+		class="part"
+		class:on
+		disabled={!available || anyExporting}
+		aria-pressed={on}
+		onclick={toggle}
+	>
+		<span class="part-icon"><Icon name={icon} size={20} /></span>
+		<span class="part-words"><span>{name}</span><small>{hint}</small></span>
+		<span class="tick"
+			>{#if on}<Icon name="check" size={12} />{/if}</span
+		>
+	</button>
+{/snippet}
+
+{#snippet option(name: string, hint: string, on: boolean, toggle: () => void)}
+	<div class="option">
+		<span class="option-words"><span>{name}</span><small>{hint}</small></span>
+		<button
+			type="button"
+			class="switch"
+			role="switch"
+			aria-label={name}
+			aria-checked={on}
+			disabled={anyExporting}
+			onclick={toggle}><span></span></button
+		>
+	</div>
+{/snippet}
 
 {#if open}
 	<div
@@ -835,542 +963,234 @@
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="export-title"
 		tabindex="-1"
 	>
-		<div class="modal-card export-card" use:focusTrap>
+		<div class="window" use:focusTrap>
 			{#if anyExporting}
-				<div class="progress-bar" aria-hidden="true"><span class="progress-bar-fill"></span></div>
+				<div class="progress" aria-hidden="true"><span></span></div>
 			{/if}
 
-			<header class="export-header">
-				<div class="header-text">
-					<h2 class="display-title">Export</h2>
-				</div>
-				<button
-					class="btn-close"
-					onclick={() => {
-						open = false;
-					}}
-					disabled={anyExporting}
-					aria-label="Close export">&times;</button
-				>
-			</header>
-
-			{#if isSeriesProject}
-				<div class="series-strip">
-					<div class="series-strip-meta">
-						<span class="series-strip-label">Series</span>
-						<span class="series-strip-value"
-							>{documentStore.document?.series?.title || 'Untitled Series'}</span
-						>
-						<span class="series-strip-ep"
-							>Episode {documentStore.activeEpisode?.number ?? ''}{documentStore.activeEpisode
-								?.title
-								? ` — ${documentStore.activeEpisode.title}`
-								: ''}</span
-						>
-					</div>
-					<div class="scope-segmented" role="group" aria-label="Export scope">
-						<button
-							type="button"
-							class="scope-seg"
-							class:active={exportScope === 'episode'}
-							onclick={() => {
-								exportScope = 'episode';
-							}}>This episode</button
-						>
-						<button
-							type="button"
-							class="scope-seg"
-							class:active={exportScope === 'series'}
-							onclick={() => {
-								exportScope = 'series';
-							}}>Full series</button
-						>
-					</div>
-				</div>
-			{/if}
-
-			<div class="export-body">
-				<!-- ── Sections column ─────────────────────────────────── -->
-				<section class="col-sections" aria-labelledby="sections-heading">
-					<div class="col-heading">
-						<h3 id="sections-heading">Sections</h3>
-						<div class="col-heading-actions">
+			<div class="choices">
+				<header>
+					<h2 id="export-title" class="display-title">Export</h2>
+					{#if isSeriesProject}
+						<div class="scope" role="group" aria-label="Export scope">
 							<button
 								type="button"
-								class="inline-link"
-								onclick={selectAllSections}
-								disabled={anyExporting}
-								title="Turn on every available section"
+								class:active={exportScope === 'episode'}
+								aria-pressed={exportScope === 'episode'}
+								onclick={() => (exportScope = 'episode')}>This episode</button
 							>
-								All
-							</button>
-							<span class="inline-link-sep" aria-hidden="true">·</span>
 							<button
 								type="button"
-								class="inline-link"
-								onclick={clearAllSections}
-								disabled={anyExporting}
-								title="Turn off every section"
+								class:active={exportScope === 'series'}
+								aria-pressed={exportScope === 'series'}
+								onclick={() => (exportScope = 'series')}>Full series</button
 							>
-								None
-							</button>
-							<span class="inline-link-sep" aria-hidden="true">·</span>
-							<button
-								type="button"
-								class="inline-link"
-								onclick={onEditMetadata}
-								disabled={anyExporting}
-							>
-								Edit metadata
-							</button>
-						</div>
-					</div>
-
-					<div class="section-grid">
-						<!-- Each card is a self-contained tile with icon, title, hint,
-                 toggle. Disabled tiles dim down (e.g. Synopsis when empty). -->
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeTitlePage}
-							onclick={() => {
-								includeTitlePage = !includeTitlePage;
-							}}
-							aria-pressed={includeTitlePage}
-						>
-							<span class="tile-icon" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<rect x="5" y="3" width="14" height="18" rx="1.5" />
-									<line x1="9" y1="8" x2="15" y2="8" />
-									<line x1="8" y1="12" x2="16" y2="12" />
-									<line x1="9" y1="15" x2="15" y2="15" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Title Page</span>
-								<span class="tile-hint">Auto-generated from metadata</span>
-							</span>
-							<span class="tile-check" aria-hidden="true"></span>
-						</button>
-
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeScreenplay}
-							onclick={() => {
-								includeScreenplay = !includeScreenplay;
-							}}
-							aria-pressed={includeScreenplay}
-						>
-							<span class="tile-icon tile-icon-accent" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<rect x="4" y="3" width="16" height="18" rx="1.5" />
-									<line x1="7" y1="7" x2="13" y2="7" />
-									<line x1="7" y1="11" x2="17" y2="11" />
-									<line x1="7" y1="15" x2="17" y2="15" />
-									<line x1="7" y1="19" x2="11" y2="19" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Screenplay</span>
-								<span class="tile-hint"
-									>{sceneCount} {sceneCount === 1 ? 'scene' : 'scenes'} · main content</span
-								>
-							</span>
-							<span class="tile-check"></span>
-						</button>
-
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeSynopsis}
-							class:disabled={!hasSynopsis}
-							disabled={!hasSynopsis}
-							onclick={() => {
-								includeSynopsis = !includeSynopsis;
-							}}
-							aria-pressed={includeSynopsis}
-						>
-							<span class="tile-icon" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<line x1="5" y1="7" x2="19" y2="7" />
-									<line x1="5" y1="11" x2="19" y2="11" />
-									<line x1="5" y1="15" x2="14" y2="15" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Synopsis</span>
-								<span class="tile-hint"
-									>{hasSynopsis ? 'Story panel — short prose' : 'Add text in the Story panel'}</span
-								>
-							</span>
-							<span class="tile-check"></span>
-						</button>
-
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeTreatment}
-							class:disabled={!hasTreatment}
-							disabled={!hasTreatment}
-							onclick={() => {
-								includeTreatment = !includeTreatment;
-							}}
-							aria-pressed={includeTreatment}
-						>
-							<span class="tile-icon" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<line x1="5" y1="6" x2="19" y2="6" />
-									<line x1="5" y1="10" x2="19" y2="10" />
-									<line x1="5" y1="14" x2="19" y2="14" />
-									<line x1="5" y1="18" x2="14" y2="18" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Treatment</span>
-								<span class="tile-hint"
-									>{hasTreatment ? 'Scene-by-scene prose' : 'Add text in the Story panel'}</span
-								>
-							</span>
-							<span class="tile-check"></span>
-						</button>
-
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeNarrative}
-							class:disabled={!hasNarrative}
-							disabled={!hasNarrative}
-							onclick={() => {
-								includeNarrative = !includeNarrative;
-							}}
-							aria-pressed={includeNarrative}
-						>
-							<span class="tile-icon" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<path d="M5 4 H19 V20 H5 Z" />
-									<line x1="8" y1="8" x2="16" y2="8" />
-									<line x1="8" y1="11" x2="16" y2="11" />
-									<line x1="8" y1="14" x2="16" y2="14" />
-									<line x1="8" y1="17" x2="13" y2="17" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Narrative</span>
-								<span class="tile-hint"
-									>{hasNarrative ? 'Long-form story' : 'Add text in the Story panel'}</span
-								>
-							</span>
-							<span class="tile-check"></span>
-						</button>
-
-						<button
-							type="button"
-							class="section-tile"
-							class:on={includeSceneCards}
-							onclick={() => {
-								includeSceneCards = !includeSceneCards;
-							}}
-							aria-pressed={includeSceneCards}
-						>
-							<span class="tile-icon" aria-hidden="true">
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								>
-									<rect x="4" y="5" width="7" height="14" rx="1.5" />
-									<rect x="13" y="5" width="7" height="14" rx="1.5" />
-								</svg>
-							</span>
-							<span class="tile-body">
-								<span class="tile-title">Scene Cards</span>
-								<span class="tile-hint">Per-scene breakdown</span>
-							</span>
-							<span class="tile-check"></span>
-						</button>
-
-						{#if hasScheduledScenes}
-							<button
-								type="button"
-								class="section-tile"
-								class:on={includeShootList}
-								onclick={() => {
-									includeShootList = !includeShootList;
-								}}
-								aria-pressed={includeShootList}
-							>
-								<span class="tile-icon" aria-hidden="true">
-									<svg
-										width="22"
-										height="22"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.5"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<rect x="3" y="5" width="18" height="16" rx="2" />
-										<line x1="3" y1="10" x2="21" y2="10" />
-										<line x1="8" y1="3" x2="8" y2="7" />
-										<line x1="16" y1="3" x2="16" y2="7" />
-									</svg>
-								</span>
-								<span class="tile-body">
-									<span class="tile-title">Daily Shoot List</span>
-									<span class="tile-hint">One page per shoot day</span>
-								</span>
-								<span class="tile-check"></span>
-							</button>
-						{/if}
-					</div>
-				</section>
-
-				<!-- ── Format & options column ─────────────────────────── -->
-				<section class="col-options" aria-labelledby="format-heading">
-					<div class="col-heading">
-						<h3 id="format-heading">Format &amp; options</h3>
-					</div>
-
-					{#if includeScreenplay}
-						<div class="format-picker" role="radiogroup" aria-label="Screenplay format">
-							<button
-								type="button"
-								class="format-card"
-								class:active={format === 'hollywood'}
-								role="radio"
-								aria-checked={format === 'hollywood'}
-								onclick={() => {
-									format = 'hollywood';
-								}}
-							>
-								<span class="format-art" aria-hidden="true">
-									<svg
-										width="44"
-										height="56"
-										viewBox="0 0 44 56"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.4"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<rect x="3" y="3" width="38" height="50" rx="1.5" />
-										<line x1="9" y1="11" x2="20" y2="11" />
-										<line x1="9" y1="16" x2="35" y2="16" />
-										<line x1="9" y1="20" x2="35" y2="20" />
-										<line x1="20" y1="26" x2="32" y2="26" />
-										<line x1="16" y1="30" x2="34" y2="30" />
-										<line x1="16" y1="34" x2="34" y2="34" />
-										<line x1="9" y1="40" x2="35" y2="40" />
-										<line x1="9" y1="44" x2="35" y2="44" />
-									</svg>
-								</span>
-								<span class="format-meta">
-									<span class="format-name">Hollywood</span>
-									<span class="format-desc">Single column, US standard</span>
-								</span>
-							</button>
-
-							<button
-								type="button"
-								class="format-card"
-								class:active={format === 'indian'}
-								role="radio"
-								aria-checked={format === 'indian'}
-								onclick={() => {
-									format = 'indian';
-								}}
-							>
-								<span class="format-art" aria-hidden="true">
-									<svg
-										width="44"
-										height="56"
-										viewBox="0 0 44 56"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.4"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<rect x="3" y="3" width="38" height="50" rx="1.5" />
-										<line x1="22" y1="9" x2="22" y2="49" />
-										<line x1="6" y1="13" x2="19" y2="13" />
-										<line x1="6" y1="17" x2="19" y2="17" />
-										<line x1="6" y1="21" x2="17" y2="21" />
-										<line x1="6" y1="27" x2="19" y2="27" />
-										<line x1="6" y1="31" x2="19" y2="31" />
-										<line x1="25" y1="13" x2="38" y2="13" />
-										<line x1="25" y1="17" x2="38" y2="17" />
-										<line x1="25" y1="21" x2="38" y2="21" />
-										<line x1="25" y1="27" x2="36" y2="27" />
-										<line x1="25" y1="31" x2="38" y2="31" />
-									</svg>
-								</span>
-								<span class="format-meta">
-									<span class="format-name">Indian</span>
-									<span class="format-desc">Two-column dialogue layout</span>
-								</span>
-							</button>
-						</div>
-					{:else}
-						<div class="format-empty">
-							<p>
-								Format applies to the screenplay section. Turn that on to choose Hollywood or
-								Indian.
-							</p>
 						</div>
 					{/if}
+				</header>
 
-					<div class="options-block">
-						<span class="options-title">Options</span>
+				<div class="types" role="radiogroup" aria-label="Kind of file">
+					{#each FILE_TYPES as type (type.id)}
+						<button
+							type="button"
+							class="type"
+							class:on={fileType === type.id}
+							role="radio"
+							aria-checked={fileType === type.id}
+							disabled={anyExporting}
+							onclick={() => (fileType = type.id)}
+						>
+							<Icon name={type.icon} size={22} />
+							<span>{type.name}</span>
+							<small>{type.use}</small>
+						</button>
+					{/each}
+				</div>
 
-						{#if includeScreenplay}
-							<label class="opt-row">
-								<span class="opt-label">
-									<span class="opt-name">Page break per scene</span>
-									<span class="opt-desc">Each scene starts on a new PDF page</span>
-								</span>
-								<button
-									type="button"
-									class="opt-toggle"
-									role="switch"
-									aria-label="Page break after each scene"
-									aria-checked={pageBreakAfterScene}
-									onclick={() => {
-										pageBreakAfterScene = !pageBreakAfterScene;
-									}}><span class="opt-thumb"></span></button
-								>
-							</label>
-
-							<label class="opt-row">
-								<span class="opt-label">
-									<span class="opt-name">Characters under heading</span>
-									<span class="opt-desc">Auto-list speakers below each scene heading</span>
-								</span>
-								<button
-									type="button"
-									class="opt-toggle"
-									role="switch"
-									aria-label="Show characters under scene heading"
-									aria-checked={charactersBelowHeading}
-									onclick={() => {
-										charactersBelowHeading = !charactersBelowHeading;
-									}}><span class="opt-thumb"></span></button
-								>
-							</label>
-						{/if}
-
-						<label class="opt-row">
-							<span class="opt-label">
-								<span class="opt-name">Page numbers</span>
-								<span class="opt-desc">Top-right corner of every body page</span>
-							</span>
+				{#if fileType === 'pdf'}
+					<section>
+						<div class="heading">
+							<h3>What goes in</h3>
+							<button type="button" class="link" onclick={selectAllSections} disabled={anyExporting}
+								>Choose all</button
+							>
+							<button type="button" class="link" onclick={clearAllSections} disabled={anyExporting}
+								>Clear</button
+							>
 							<button
 								type="button"
-								class="opt-toggle"
-								role="switch"
-								aria-label="Include page numbers"
-								aria-checked={includePageNumbers}
-								onclick={() => {
-									includePageNumbers = !includePageNumbers;
-								}}><span class="opt-thumb"></span></button
+								class="link last"
+								onclick={onEditMetadata}
+								disabled={anyExporting}><Icon name="pencil" size={14} />Edit title page</button
 							>
-						</label>
+						</div>
+						<div class="parts">
+							{@render part('Title page', 'Title, names, draft', 'page', includeTitlePage, () => {
+								includeTitlePage = !includeTitlePage;
+							})}
+							{@render part(
+								'Screenplay',
+								`${sceneCount} ${sceneCount === 1 ? 'scene' : 'scenes'}`,
+								'pencil',
+								includeScreenplay,
+								() => {
+									includeScreenplay = !includeScreenplay;
+								}
+							)}
+							{@render part(
+								'Synopsis',
+								hasSynopsis ? 'From Story' : 'Not written yet',
+								'note',
+								includeSynopsis,
+								() => {
+									includeSynopsis = !includeSynopsis;
+								},
+								hasSynopsis
+							)}
+							{@render part(
+								'Treatment',
+								hasTreatment ? 'From Story' : 'Not written yet',
+								'steps',
+								includeTreatment,
+								() => {
+									includeTreatment = !includeTreatment;
+								},
+								hasTreatment
+							)}
+							{@render part(
+								'Narrative',
+								hasNarrative ? 'From Story' : 'Not written yet',
+								'book',
+								includeNarrative,
+								() => {
+									includeNarrative = !includeNarrative;
+								},
+								hasNarrative
+							)}
+							{@render part(
+								'Scene cards',
+								'Notes for each scene',
+								'grid',
+								includeSceneCards,
+								() => {
+									includeSceneCards = !includeSceneCards;
+								}
+							)}
+							{#if hasScheduledScenes}
+								{@render part(
+									'Daily shoot list',
+									'A page for each day',
+									'calendar',
+									includeShootList,
+									() => {
+										includeShootList = !includeShootList;
+									}
+								)}
+							{/if}
+						</div>
+					</section>
 
-						{#if includeSceneCards}
-							<label class="opt-row">
-								<span class="opt-label">
-									<span class="opt-name">Compact card view</span>
-									<span class="opt-desc">Slug + cast only — packs more cards per page</span>
-								</span>
-								<button
-									type="button"
-									class="opt-toggle"
-									role="switch"
-									aria-label="Compact scene card view"
-									aria-checked={compactSceneCards}
-									onclick={() => {
+					{#if includeScreenplay}
+						<section>
+							<div class="heading"><h3>Screenplay layout</h3></div>
+							<div class="layouts" role="radiogroup" aria-label="Screenplay layout">
+								{#each [{ id: 'hollywood', name: 'Hollywood', about: 'One column down the page' }, { id: 'indian', name: 'Indian', about: 'Action left, dialogue right' }] as const as layout (layout.id)}
+									<button
+										type="button"
+										class="layout"
+										class:on={format === layout.id}
+										role="radio"
+										aria-checked={format === layout.id}
+										disabled={anyExporting}
+										onclick={() => (format = layout.id)}
+									>
+										<span class="layout-page"><ExportPage kind={layout.id} /></span>
+										<span class="part-words"
+											><span>{layout.name}</span><small>{layout.about}</small></span
+										>
+									</button>
+								{/each}
+							</div>
+						</section>
+					{/if}
+				{:else if fileType === 'fountain'}
+					<p class="about-type">
+						Fountain is a plain file that Highland, Beat, WriterDuet, Slugline and Fade In can open.
+						Your scene descriptions and notes go along.
+					</p>
+				{:else}
+					<p class="about-type">
+						The script as simple text, for a message, an email or an app that cannot open anything
+						else.
+					</p>
+				{/if}
+
+				{#if fileType === 'pdf' || canPickScenes || (fileType === 'fountain' && isSeriesProject)}
+					<section>
+						<div class="heading"><h3>Options</h3></div>
+						{#if fileType === 'pdf'}
+							{@render option(
+								'Page numbers',
+								'At the top right of each page',
+								includePageNumbers,
+								() => {
+									includePageNumbers = !includePageNumbers;
+								}
+							)}
+							{#if includeScreenplay}
+								{@render option(
+									'Characters under heading',
+									'Lists who speaks in each scene',
+									charactersBelowHeading,
+									() => {
+										charactersBelowHeading = !charactersBelowHeading;
+									}
+								)}
+								{@render option(
+									'Page break per scene',
+									'Every scene starts on a new page',
+									pageBreakAfterScene,
+									() => {
+										pageBreakAfterScene = !pageBreakAfterScene;
+									}
+								)}
+							{/if}
+							{#if includeSceneCards}
+								{@render option(
+									'Compact scene cards',
+									'Only the heading and the cast, with more cards on a page',
+									compactSceneCards,
+									() => {
 										compactSceneCards = !compactSceneCards;
-									}}><span class="opt-thumb"></span></button
-								>
-							</label>
+									}
+								)}
+							{/if}
 						{/if}
-
-						{#if sceneCount > 0 && (includeScreenplay || includeSceneCards) && !(isSeriesProject && exportScope === 'series')}
-							<label class="opt-row">
-								<span class="opt-label">
-									<span class="opt-name">Scene range</span>
-									<span class="opt-desc">Export only a slice of the script</span>
-								</span>
-								<button
-									type="button"
-									class="opt-toggle"
-									role="switch"
-									aria-label="Limit export to a scene range"
-									aria-checked={sceneRangeEnabled}
-									onclick={() => {
-										sceneRangeEnabled = !sceneRangeEnabled;
-									}}><span class="opt-thumb"></span></button
-								>
-							</label>
-
+						{#if fileType === 'fountain' && isSeriesProject}
+							{@render option(
+								'One file per episode',
+								'Saves every episode into a folder you choose',
+								fountainPerEpisode,
+								() => {
+									fountainPerEpisode = !fountainPerEpisode;
+								}
+							)}
+						{/if}
+						{#if canPickScenes}
+							{@render option(
+								'Only some scenes',
+								'For an actor, or one day of the shoot',
+								sceneRangeEnabled,
+								() => {
+									sceneRangeEnabled = !sceneRangeEnabled;
+								}
+							)}
 							{#if sceneRangeEnabled}
-								<div class="range-row">
-									<span class="range-label">Scenes</span>
+								<div class="range">
+									Scene
 									<input
 										type="number"
 										min={firstSceneNumber}
@@ -1378,7 +1198,7 @@
 										bind:value={sceneRangeFrom}
 										aria-label="From scene number"
 									/>
-									<span class="range-sep">→</span>
+									to
 									<input
 										type="number"
 										min={firstSceneNumber}
@@ -1386,94 +1206,76 @@
 										bind:value={sceneRangeTo}
 										aria-label="To scene number"
 									/>
-									<span class="range-hint">of {firstSceneNumber}–{lastSceneNumber}</span>
+									<small>This script has {firstSceneNumber} to {lastSceneNumber}</small>
 								</div>
 							{/if}
 						{/if}
-					</div>
-				</section>
+					</section>
+				{/if}
 			</div>
 
-			{#if errorMessage}
-				<p class="error-message">{errorMessage}</p>
-			{/if}
-
-			{#if isSeriesProject}
-				<!-- Per-episode Fountain toggle (#187). Only meaningful for series
-             projects — checking it routes the Fountain button at one file
-             per episode rather than a single combined / single-episode
-             export. Lives just above the footer so it reads as a modifier
-             on the export buttons that follow. -->
-				<div class="footer-options">
-					<label class="footer-checkbox">
-						<input type="checkbox" bind:checked={fountainPerEpisode} disabled={anyExporting} />
-						<span>Fountain: one file per episode</span>
-					</label>
-				</div>
-			{/if}
-
-			<footer class="export-footer">
+			<div class="result">
 				<button
-					class="btn-ghost"
+					type="button"
+					class="close"
 					onclick={() => {
 						open = false;
 					}}
-					disabled={anyExporting}>Cancel</button
+					disabled={anyExporting}
+					aria-label="Close export"><Icon name="close" /></button
 				>
-				<div class="footer-spacer"></div>
-				<button class="btn-secondary" onclick={handlePlaintextExport} disabled={anyExporting}>
-					<svg
-						width="13"
-						height="13"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.6"
-						stroke-linecap="round"
-						stroke-linejoin="round"
+
+				<div class="desk" class:single={fileType !== 'pdf' || printed.length === 1}>
+					{#if fileType !== 'pdf'}
+						<div class="sheet"><ExportPage kind={fileType} title={previewTitle} /></div>
+					{:else}
+						{#each printed as p, i (p.kind)}
+							<div class="sheet">
+								{#if p.kind === 'title' && front}
+									<TitlePage words={front.meta} art={artFor(front.meta)} scenes={front.scenes} />
+								{:else}
+									<ExportPage
+										kind={p.kind}
+										title={previewTitle}
+										number={includePageNumbers && i > 0 ? i + 1 : undefined}
+										cast={charactersBelowHeading}
+									/>
+								{/if}
+							</div>
+						{:else}
+							<p class="empty">Choose at least one part to export.</p>
+						{/each}
+					{/if}
+				</div>
+
+				<div class="finish">
+					{#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+					<p class="file">
+						<Icon name={chosenType.icon} />
+						<span
+							>{fileType === 'fountain' && isSeriesProject && fountainPerEpisode
+								? 'One Fountain file for each episode'
+								: `${defaultExportName()}.${chosenType.ext}`}</span
+						>
+					</p>
+					{#if fileType === 'pdf' && length}<p class="length">Screenplay {length}</p>{/if}
+					<button
+						type="button"
+						class="go"
+						onclick={runExport}
+						disabled={anyExporting || nothingChosen}
+						aria-busy={anyExporting}
 					>
-						<line x1="6" y1="7" x2="18" y2="7" />
-						<line x1="6" y1="11" x2="18" y2="11" />
-						<line x1="6" y1="15" x2="14" y2="15" />
-					</svg>
-					{#if exportingPlaintext}<span class="spinner" aria-hidden="true"
-						></span>Exporting{:else}Plain text{/if}
-				</button>
-				<button class="btn-secondary" onclick={handleFountainExport} disabled={anyExporting}>
-					<svg
-						width="13"
-						height="13"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.6"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M5 5 H19 L17 11 L19 17 H5 L7 11 Z" />
-					</svg>
-					{#if exportingFountain}<span class="spinner" aria-hidden="true"
-						></span>Exporting{:else}Fountain{/if}
-				</button>
-				<button class="btn-primary" onclick={handleExport} disabled={anyExporting}>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M12 4 V16" />
-						<path d="M7 11 L12 16 L17 11" />
-						<line x1="5" y1="20" x2="19" y2="20" />
-					</svg>
-					{#if exporting}<span class="spinner spinner-on-primary" aria-hidden="true"
-						></span>Generating PDF{:else}Export PDF{/if}
-				</button>
-			</footer>
+						{#if anyExporting}
+							<Spinner />Making the file
+						{:else}
+							<Icon name="share" size={18} />Export {fileType === 'text'
+								? 'plain text'
+								: chosenType.name}
+						{/if}
+					</button>
+				</div>
+			</div>
 		</div>
 	</div>
 {/if}
@@ -1482,745 +1284,390 @@
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
+		z-index: var(--modal-z);
+		display: grid;
+		place-items: center;
 		background: var(--backdrop);
 		backdrop-filter: var(--backdrop-blur);
+	}
+	.window {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(300px, 40%);
+		width: min(1080px, 100vw - 48px);
+		height: min(780px, 100vh - 48px);
+		overflow: hidden;
+		border-radius: 20px;
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: var(--modal-shadow);
+		font-family: var(--ui-font);
+		animation: arrive var(--modal-anim-duration) ease-out;
+	}
+	@keyframes arrive {
+		from {
+			opacity: 0;
+			transform: scale(0.98);
+		}
+	}
+	button {
+		font-family: inherit;
+		cursor: pointer;
+	}
+	button:disabled {
+		cursor: default;
+	}
+	small {
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--text-secondary);
+	}
+
+	/* ─── Choices ─── */
+	.choices {
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+		overflow-y: auto;
+		padding: 32px 36px 36px;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 36px;
+	}
+	header .display-title {
+		font-size: 30px;
+	}
+	.scope {
+		display: flex;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--surface-hover);
+	}
+	.scope button {
+		height: 30px;
+		padding: 0 14px;
+		border: none;
+		border-radius: 8px;
+		background: none;
+		color: var(--text-secondary);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.scope .active {
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: 0 1px 3px var(--shadow-medium);
+	}
+	.types {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 12px;
+	}
+	.type {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		padding: 16px;
+		border: 2px solid var(--border-subtle);
+		border-radius: 14px;
+		background: none;
+		color: var(--text-primary);
+		text-align: left;
+	}
+	.type span {
+		margin-top: 10px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.type:hover:not(:disabled),
+	.layout:hover:not(:disabled) {
+		border-color: var(--border-medium);
+	}
+	.type.on,
+	.layout.on {
+		border-color: var(--accent);
+		background: var(--accent-muted);
+	}
+	.heading {
+		display: flex;
+		align-items: baseline;
+		gap: 16px;
+		margin-bottom: 12px;
+	}
+	h3 {
+		font: 700 17px/1.4 var(--display-font);
+	}
+	.link {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--accent);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.link:hover:not(:disabled) {
+		text-decoration: underline;
+	}
+	.last {
+		margin-left: auto;
+	}
+	.parts {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 4px 12px;
+		margin: 0 -10px;
+	}
+	.part {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 8px 10px;
+		border: none;
+		border-radius: 12px;
+		background: none;
+		color: var(--text-primary);
+		text-align: left;
+	}
+	.part:hover:not(:disabled) {
+		background: var(--surface-hover);
+	}
+	.part:disabled {
+		opacity: 0.55;
+	}
+	.part-icon {
+		display: grid;
+		flex-shrink: 0;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 10px;
+		background: var(--surface-hover);
+		color: var(--text-secondary);
+	}
+	.part.on .part-icon {
+		background: var(--accent-muted);
+		color: var(--accent);
+	}
+	.part-words,
+	.option-words {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.tick {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		border: 1.5px solid var(--border-strong);
+		border-radius: 6px;
+	}
+	.on .tick {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--text-on-accent);
+	}
+	.layouts {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+	}
+	.layout {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding: 12px;
+		border: 2px solid var(--border-subtle);
+		border-radius: 14px;
+		background: none;
+		color: var(--text-primary);
+		text-align: left;
+	}
+	.layout-page {
+		flex: 0 0 62px;
+	}
+	.about-type {
+		max-width: 460px;
+		font-size: 15px;
+		line-height: 1.65;
+		color: var(--text-secondary);
+	}
+	.option {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		min-height: 52px;
+	}
+	.switch {
+		flex-shrink: 0;
+		width: 42px;
+		height: 24px;
+		padding: 3px;
+		border: none;
+		border-radius: 12px;
+		background: var(--border-strong);
+	}
+	.switch span {
+		display: block;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: var(--surface-float);
+		transition: transform var(--motion-base) ease;
+	}
+	.switch[aria-checked='true'] {
+		background: var(--accent);
+	}
+	.switch[aria-checked='true'] span {
+		transform: translateX(18px);
+	}
+	.range {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 4px 0 8px;
+		font-size: 14px;
+	}
+	.range input {
+		width: 72px;
+		height: 36px;
+		padding: 0 10px;
+		border: 1px solid var(--border-medium);
+		border-radius: 9px;
+		background: var(--surface-base);
+		color: var(--text-primary);
+		font: 600 14px var(--ui-font);
+	}
+
+	/* ─── The file ─── */
+	.result {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--sky);
+		color: var(--line);
+	}
+	.close {
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border: none;
+		border-radius: 10px;
+		background: var(--surface-float);
+		color: var(--text-secondary);
+	}
+	.close:hover:not(:disabled) {
+		background: var(--surface-hover);
+		color: var(--text-primary);
+	}
+	.desk {
+		display: grid;
+		flex: 1;
+		grid-template-columns: repeat(2, minmax(0, 132px));
+		align-content: center;
+		justify-content: center;
+		gap: 20px;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 64px 28px 24px;
+	}
+	.desk.single {
+		grid-template-columns: minmax(0, 230px);
+	}
+	/* Many parts: make the pages smaller so they all fit */
+	.desk:has(.sheet:nth-child(5)) {
+		grid-template-columns: repeat(3, minmax(0, 100px));
+		gap: 16px;
+	}
+	.sheet {
+		border-radius: 2px;
+		box-shadow: 0 6px 18px var(--shadow-medium);
+		animation: arrive var(--motion-slow) ease-out;
+	}
+	.empty {
+		grid-column: 1 / -1;
+		text-align: center;
+		font-size: 15px;
+	}
+	.finish {
+		padding: 0 28px 28px;
+	}
+	.file {
+		display: flex;
+		gap: 8px;
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+	.length {
+		padding-left: 24px;
+		font-size: 13px;
+	}
+	.go {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		z-index: var(--modal-z);
+		gap: 10px;
+		width: 100%;
+		height: 50px;
+		margin-top: 16px;
+		border: none;
+		border-radius: 14px;
+		background: var(--primary);
+		color: var(--text-on-primary);
+		font-size: 16px;
+		font-weight: 700;
 	}
-
-	/* Wide squared layout that matches the "build something" feel of the
-     Export operation — sections on the left, format/options on the right,
-     export buttons in a sticky footer. Stable size regardless of which
-     sections are toggled on (#108 + sizing complaint). */
-	.export-card {
-		position: relative;
+	.go:hover:not(:disabled) {
+		background: var(--primary-hover);
+	}
+	.go:disabled {
+		opacity: 0.6;
+	}
+	.error {
+		margin-bottom: 12px;
+		padding: 10px 14px;
+		border-radius: 10px;
 		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--modal-radius);
-		width: 880px;
-		max-width: 94vw;
-		height: 76vh;
-		max-height: 720px;
-		box-shadow: var(--modal-shadow);
-		animation: modal-in var(--modal-anim-duration) ease-out;
-		font-family: var(--ui-font);
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
+		color: var(--error);
+		font-size: 13px;
+		overflow-wrap: anywhere;
 	}
-
-	.progress-bar {
+	.progress {
 		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		height: 2px;
-		overflow: hidden;
-		border-top-left-radius: var(--modal-radius);
-		border-top-right-radius: var(--modal-radius);
-		background: var(--surface-hover);
+		inset: 0 0 auto;
 		z-index: 2;
+		height: 3px;
+		overflow: hidden;
 	}
-
-	.progress-bar-fill {
+	.progress span {
 		display: block;
 		width: 40%;
 		height: 100%;
 		background: var(--accent);
-		animation: progress-slide 1.1s ease-in-out infinite;
+		animation: slide 1.2s ease-in-out infinite;
 	}
-
-	@keyframes progress-slide {
-		0% {
+	@keyframes slide {
+		from {
 			transform: translateX(-100%);
 		}
-		100% {
+		to {
 			transform: translateX(350%);
 		}
-	}
-
-	.spinner {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 6px;
-		border: 1.5px solid currentColor;
-		border-right-color: transparent;
-		border-radius: 50%;
-		animation: spinner-spin 0.7s linear infinite;
-		vertical-align: -1px;
-		opacity: 0.85;
-	}
-
-	.spinner-on-primary {
-		border-color: var(--text-on-accent);
-		border-right-color: transparent;
-	}
-
-	@keyframes spinner-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	@keyframes modal-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
-		}
-	}
-
-	/* ─── Header strip ─── */
-	.export-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		padding: 22px 28px 18px;
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.header-text {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.export-header h2 {
-		margin: 0;
-		font-size: 18px;
-		font-weight: 600;
-		color: var(--text-primary);
-		line-height: 1.2;
-	}
-
-	.btn-close {
-		flex-shrink: 0;
-		width: 30px;
-		height: 30px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 20px;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-close:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	/* ─── Series scope strip ─── */
-	.series-strip {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		flex-wrap: wrap;
-		padding: 12px 28px;
-		background: var(--surface-base);
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.series-strip-meta {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		flex-wrap: wrap;
-		font-size: 12px;
-		color: var(--text-secondary);
-		min-width: 0;
-	}
-
-	.series-strip-label {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.series-strip-value {
-		color: var(--text-primary);
-		font-weight: 600;
-	}
-
-	.series-strip-ep {
-		color: var(--text-muted);
-	}
-
-	/* Pill-style segmented control. Cleaner than radio rows for a binary
-     choice the writer flips a few times per export. */
-	.scope-segmented {
-		display: inline-flex;
-		background: var(--surface-elevated);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius);
-		padding: 2px;
-		flex-shrink: 0;
-	}
-
-	.scope-seg {
-		background: transparent;
-		border: none;
-		padding: 5px 12px;
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.scope-seg:hover {
-		color: var(--text-secondary);
-	}
-
-	.scope-seg.active {
-		background: var(--surface-float);
-		color: var(--text-primary);
-		box-shadow: 0 1px 2px var(--shadow-soft);
-	}
-
-	/* ─── Two-column body ─── */
-	.export-body {
-		flex: 1;
-		min-height: 0;
-		display: grid;
-		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-		gap: 0;
-	}
-
-	.col-sections,
-	.col-options {
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 22px 28px 24px;
-	}
-
-	.col-options {
-		background: var(--surface-base);
-		border-left: 1px solid var(--border-subtle);
-	}
-
-	.col-heading {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 14px;
-	}
-
-	.col-heading h3 {
-		margin: 0;
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.inline-link {
-		appearance: none;
-		background: transparent;
-		border: none;
-		padding: 0;
-		font-family: inherit;
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--accent);
-		cursor: pointer;
-		text-transform: none;
-	}
-
-	.col-heading-actions {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-	}
-
-	.inline-link-sep {
-		color: var(--text-muted);
-		opacity: 0.5;
-		font-size: 11px;
-	}
-
-	.inline-link:hover {
-		text-decoration: underline;
-	}
-
-	.inline-link:disabled {
-		color: var(--text-muted);
-		cursor: default;
-		text-decoration: none;
-	}
-
-	/* ─── Section tiles (replaces checkbox stack) ─── */
-	.section-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 8px;
-	}
-
-	.section-tile {
-		display: grid;
-		grid-template-columns: 36px 1fr 16px;
-		align-items: center;
-		gap: 12px;
-		padding: 11px 12px;
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius);
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		text-align: left;
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.section-tile:hover:not(:disabled) {
-		background: var(--surface-hover);
-		border-color: var(--border-medium);
-	}
-
-	.section-tile.on {
-		background: var(--accent-muted);
-		border-color: var(--accent);
-		color: var(--text-primary);
-	}
-
-	.section-tile.disabled {
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-
-	.tile-icon {
-		width: 36px;
-		height: 36px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-sm);
-		background: var(--surface-elevated);
-		color: var(--text-muted);
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.section-tile.on .tile-icon {
-		background: var(--accent);
-		color: var(--text-on-accent);
-	}
-
-	/* Screenplay tile gets a slightly warmer treatment so the eye lands on
-     the main content section first. */
-	.tile-icon-accent {
-		background: var(--accent-muted);
-		color: var(--accent);
-	}
-
-	.tile-body {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.tile-title {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--text-primary);
-		line-height: 1.2;
-	}
-
-	.tile-hint {
-		font-size: 11px;
-		color: var(--text-muted);
-		line-height: 1.3;
-		text-wrap: pretty;
-	}
-
-	/* Inline check that fills with accent when the tile is on. */
-	.tile-check {
-		width: 16px;
-		height: 16px;
-		border-radius: 50%;
-		border: 1.5px solid var(--border-medium);
-		background: transparent;
-		flex-shrink: 0;
-		position: relative;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease;
-	}
-
-	.section-tile.on .tile-check {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-
-	.section-tile.on .tile-check::after {
-		content: '';
-		position: absolute;
-		top: 3px;
-		left: 5px;
-		width: 4px;
-		height: 8px;
-		border-right: 2px solid var(--text-on-accent);
-		border-bottom: 2px solid var(--text-on-accent);
-		transform: rotate(45deg);
-	}
-
-	/* ─── Format picker (right column top half) ─── */
-	.format-picker {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-		margin-bottom: 20px;
-	}
-
-	.format-card {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		padding: 14px 12px 12px;
-		background: var(--surface-float);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
-		cursor: pointer;
-		color: var(--text-secondary);
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.format-card:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.format-card.active {
-		background: var(--surface-float);
-		border-color: var(--accent);
-		color: var(--text-primary);
-		box-shadow: 0 0 0 2px var(--accent-muted) inset;
-	}
-
-	.format-art {
-		color: var(--text-muted);
-		transition: color var(--motion-fast, 100ms) ease;
-	}
-
-	.format-card.active .format-art {
-		color: var(--accent);
-	}
-
-	.format-meta {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-	}
-
-	.format-name {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--text-primary);
-	}
-
-	.format-desc {
-		font-size: 11px;
-		color: var(--text-muted);
-	}
-
-	.format-empty {
-		margin-bottom: 20px;
-		padding: 14px 14px;
-		background: var(--surface-float);
-		border: 1px dashed var(--border-medium);
-		border-radius: var(--radius);
-		font-size: 12px;
-		color: var(--text-muted);
-		line-height: 1.5;
-	}
-
-	.format-empty p {
-		margin: 0;
-	}
-
-	/* ─── Options block ─── */
-	.options-block {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-
-	.options-title {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		padding: 0 0 8px;
-	}
-
-	.opt-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 9px 4px;
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.opt-row:last-of-type {
-		border-bottom: none;
-	}
-
-	.opt-label {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.opt-name {
-		font-size: 12px;
-		color: var(--text-primary);
-		font-weight: 500;
-	}
-
-	.opt-desc {
-		font-size: 11px;
-		color: var(--text-muted);
-		line-height: 1.3;
-	}
-
-	/* iOS-style toggle. Compact (28×16) so the row reads as a setting rather
-     than a button cluster. */
-	.opt-toggle {
-		flex-shrink: 0;
-		width: 28px;
-		height: 16px;
-		border: none;
-		border-radius: 999px;
-		background: var(--border-medium);
-		padding: 0;
-		cursor: pointer;
-		position: relative;
-		transition: background var(--motion-fast, 100ms) ease;
-	}
-
-	.opt-toggle[aria-checked='true'] {
-		background: var(--accent);
-	}
-
-	.opt-thumb {
-		display: block;
-		width: 12px;
-		height: 12px;
-		border-radius: 50%;
-		background: var(--surface-float);
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		transition: transform var(--motion-fast, 100ms) ease;
-		box-shadow: 0 1px 2px var(--shadow-medium);
-	}
-
-	.opt-toggle[aria-checked='true'] .opt-thumb {
-		transform: translateX(12px);
-	}
-
-	/* ─── Scene range row ─── */
-	.range-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 4px 4px 8px;
-		font-size: 12px;
-		color: var(--text-secondary);
-	}
-
-	.range-label {
-		font-size: 11px;
-		color: var(--text-muted);
-	}
-
-	.range-row input[type='number'] {
-		width: 56px;
-		padding: 4px 6px;
-		font-size: 12px;
-		font-family: inherit;
-		color: var(--text-primary);
-		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--radius-sm);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.range-row input[type='number']:focus {
-		outline: none;
-		border-color: var(--accent);
-	}
-
-	.range-sep {
-		color: var(--text-muted);
-	}
-
-	.range-hint {
-		font-size: 11px;
-		color: var(--text-muted);
-		margin-left: 2px;
-	}
-
-	/* ─── Footer ─── */
-	.error-message {
-		margin: 0 28px;
-		padding: 8px 12px;
-		font-size: 12px;
-		color: var(--error);
-		background: var(--error-muted);
-		border-radius: var(--radius-sm);
-	}
-
-	.export-footer {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 14px 28px;
-		border-top: 1px solid var(--border-subtle);
-		background: var(--surface-float);
-	}
-
-	.footer-spacer {
-		flex: 1;
-	}
-
-	/* Per-episode toggle row (#187) — sits above the footer with a thin
-     top border so it reads as a modifier on the action row below. */
-	.footer-options {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		padding: 8px 28px;
-		background: var(--surface-float);
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.footer-checkbox {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-family: var(--ui-font);
-		font-size: 12px;
-		color: var(--text-secondary);
-		cursor: pointer;
-		user-select: none;
-	}
-
-	.footer-checkbox input[type='checkbox'] {
-		cursor: pointer;
-		accent-color: var(--accent);
-	}
-
-	.footer-checkbox:hover {
-		color: var(--text-primary);
-	}
-
-	.btn-ghost {
-		height: 32px;
-		padding: 0 14px;
-		border-radius: var(--radius-sm);
-		border: 1px solid transparent;
-		background: transparent;
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
-	}
-
-	.btn-ghost:hover:not(:disabled) {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.btn-secondary {
-		height: 32px;
-		padding: 0 12px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-medium);
-		background: transparent;
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		transition:
-			background 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
-	}
-
-	.btn-secondary:hover:not(:disabled) {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-		border-color: var(--text-muted);
-	}
-
-	.btn-primary {
-		height: 32px;
-		padding: 0 16px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--primary);
-		background: var(--primary);
-		color: var(--text-on-primary);
-		font-family: var(--ui-font);
-		font-size: 13px;
-		font-weight: 600;
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		transition:
-			background 120ms ease,
-			border-color 120ms ease;
-	}
-
-	.btn-primary:hover:not(:disabled) {
-		background: var(--primary-hover);
-		border-color: var(--primary-hover);
-	}
-
-	.btn-primary:disabled,
-	.btn-secondary:disabled,
-	.btn-ghost:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
 	}
 </style>

@@ -12,6 +12,14 @@ export type { InputResult };
 /** The three supported Malayalam input schemes */
 export type InputScheme = 'mozhi' | 'inscript1' | 'inscript2';
 
+const SCHEME_KEY = 'scriptty-input-scheme';
+
+/** The keyboard chosen last time, or Mozhi */
+function savedScheme(): InputScheme {
+	const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(SCHEME_KEY) : null;
+	return saved === 'inscript1' || saved === 'inscript2' ? saved : 'mozhi';
+}
+
 /**
  * Singleton class that manages input mode state.
  * Controls whether we're typing in English or Malayalam, and which input scheme is active.
@@ -25,7 +33,7 @@ export class InputModeManager {
 	isMalayalam: boolean = false;
 
 	/** The currently selected Malayalam input scheme */
-	scheme: InputScheme = 'mozhi';
+	scheme: InputScheme = savedScheme();
 
 	/** The Mozhi transliteration engine instance — stateful, tracks recent output */
 	private mozhiEngine: MozhiEngine;
@@ -38,6 +46,12 @@ export class InputModeManager {
 	// They must use getInstance() instead, ensuring only one instance ever exists.
 	private constructor() {
 		this.mozhiEngine = new MozhiEngine();
+		// Moving to another box, or clicking elsewhere in this one, starts a new
+		// word. Letters left over from the last place must not join up with it.
+		if (typeof document !== 'undefined') {
+			document.addEventListener('focusin', () => this.resetMozhi());
+			document.addEventListener('pointerdown', () => this.resetMozhi());
+		}
 	}
 
 	/** Register a change listener. Returns a function that removes it. */
@@ -70,6 +84,7 @@ export class InputModeManager {
 	/** Set the active input scheme */
 	setScheme(scheme: InputScheme): void {
 		this.scheme = scheme;
+		if (typeof localStorage !== 'undefined') localStorage.setItem(SCHEME_KEY, scheme);
 		// Reset Mozhi buffer when switching schemes
 		this.mozhiEngine.reset();
 		this.notify();

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { InputModeManager } from '$lib/editor/input/InputModeManager';
+	import Icon from './Icon.svelte';
+	import InputMark from './InputMark.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 
 	let {
@@ -16,12 +18,15 @@
 
 	const inputManager = InputModeManager.getInstance();
 	let isMalayalam = $state(inputManager.isMalayalam);
+	let scheme = $state(inputManager.scheme);
+	const SCHEMES = { mozhi: 'Mozhi', inscript1: 'Inscript 1', inscript2: 'Inscript 2' };
 
 	// Subscribe to input manager changes so the indicator stays in sync
 	// when toggled via Ctrl+Space from any view. No polling.
 	$effect(() => {
 		return inputManager.subscribe(() => {
 			isMalayalam = inputManager.isMalayalam;
+			scheme = inputManager.scheme;
 		});
 	});
 
@@ -60,7 +65,7 @@
 	});
 </script>
 
-<div class="status-bar">
+<div class="status-bar" role="contentinfo">
 	<div class="status-left">
 		<!-- Zone 1: chrome actions -->
 		<div class="zone">
@@ -128,8 +133,7 @@
 
 		<span class="separator" aria-hidden="true"></span>
 
-		<!-- Zone 3: input-mode toggle. Now actually clickable so the chip
-         matches the affordance the tooltip implies. -->
+		<!-- Zone 3: the language being typed, and its keyboard -->
 		<div class="zone">
 			<button
 				type="button"
@@ -139,8 +143,17 @@
 				title="Input language — click or ⌃Space to toggle"
 				aria-label={isMalayalam ? 'Switch to English input' : 'Switch to Malayalam input'}
 			>
-				{isMalayalam ? 'MAL' : 'ENG'}
+				<InputMark kind={isMalayalam ? 'malayalam' : 'english'} on={isMalayalam} />
+				{isMalayalam ? 'Malayalam' : 'English'}
 			</button>
+			{#if isMalayalam}
+				<button
+					type="button"
+					class="status-lang"
+					onclick={() => onOpenSettings?.()}
+					title="Malayalam keyboard: change it in Settings">{SCHEMES[scheme]}</button
+				>
+			{/if}
 		</div>
 	</div>
 	<div class="status-right">
@@ -152,7 +165,8 @@
 					? 'You have unsaved changes — ⌘S to save'
 					: 'Last successful save'}
 			>
-				<span class="status-save-dot" aria-hidden="true"></span>
+				{#if saveState === 'saved'}<Icon name="check" size={12} />
+				{:else}<span class="status-save-dot" aria-hidden="true"></span>{/if}
 				{saveLabel}
 			</span>
 		{/if}
@@ -220,8 +234,8 @@
 		height: 24px;
 		border-radius: var(--radius-sm);
 		transition:
-			background 120ms ease,
-			color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.icon-btn:hover {
@@ -245,8 +259,8 @@
 		cursor: pointer;
 		border-radius: var(--radius-sm);
 		transition:
-			background 120ms ease,
-			color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.palette-hint:hover {
@@ -268,9 +282,12 @@
 		letter-spacing: 0;
 	}
 
-	/* Input-mode toggle. Reads as a chip (state-bearing) but is now a
-     real button — click toggles the input mode just like ⌃Space. */
+	/* Click to switch language, the same as ⌃Space */
 	.status-lang {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		height: 24px;
 		background: transparent;
 		border: none;
 		color: var(--text-secondary);
@@ -281,8 +298,8 @@
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		transition:
-			background 120ms ease,
-			color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.status-lang:hover {
@@ -292,13 +309,6 @@
 
 	.status-lang.malayalam {
 		color: var(--accent);
-		background: var(--accent-muted);
-	}
-
-	.status-lang.malayalam:hover {
-		background: var(--accent-muted);
-		color: var(--accent);
-		filter: brightness(1.05);
 	}
 
 	.status-save {
@@ -307,7 +317,7 @@
 		gap: 6px;
 		font-size: 12px;
 		color: var(--text-muted);
-		transition: color 160ms ease;
+		transition: color var(--motion-base) ease;
 	}
 
 	.status-save-dot {
@@ -316,15 +326,15 @@
 		border-radius: 50%;
 		background: var(--text-muted);
 		transition:
-			background 160ms ease,
-			box-shadow 160ms ease;
+			background var(--motion-base) ease,
+			box-shadow var(--motion-base) ease;
 	}
 
 	.status-save[data-state='saved'] {
 		color: var(--text-secondary);
 	}
-	.status-save[data-state='saved'] .status-save-dot {
-		background: var(--success);
+	.status-save[data-state='saved'] :global(.icon) {
+		color: var(--success);
 	}
 
 	.status-save[data-state='dirty'] {

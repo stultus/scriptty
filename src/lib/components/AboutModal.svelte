@@ -1,5 +1,8 @@
 <script lang="ts">
+	// About: the end credits of a film.
 	import { themeStore } from '$lib/stores/themeStore.svelte';
+	import Icon from './Icon.svelte';
+	import Logo from './illustrations/Logo.svelte';
 	import TeaShopScene from './illustrations/TeaShopScene.svelte';
 	import { invoke } from '@tauri-apps/api/core';
 	import { getVersion } from '@tauri-apps/api/app';
@@ -7,6 +10,17 @@
 	import { focusTrap } from '$lib/actions/focusTrap';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
+
+	const DEVELOPERS: { name: string; also?: string; email: string; site?: string }[] = [
+		{
+			name: 'Hrishikesh Bhaskaran',
+			also: 'stultus',
+			email: 'hello@stultus.in',
+			site: 'stultus.in'
+		},
+		{ name: 'Hiran Venugopalan', email: 'hiran.v@gmail.com', site: 'hiran.in' },
+		{ name: 'Abraham Joseph', email: 'dreamingnomad@gmail.com' }
+	];
 
 	let version = $state('');
 	onMount(async () => {
@@ -42,6 +56,12 @@
 	}
 </script>
 
+{#snippet link(url: string, text: string)}
+	<!-- Opens in the browser, not in the app -->
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+	<a href={url} onclick={(e) => openExternal(e, url)}>{text}</a>
+{/snippet}
+
 {#if open}
 	<div
 		class="modal-backdrop"
@@ -49,76 +69,58 @@
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="about-title"
 		tabindex="-1"
 	>
-		<div class="modal-card" use:focusTrap>
-			<div class="scene"><TeaShopScene night={themeStore.current === 'dark'} /></div>
-			<h1 class="app-display">Scriptty</h1>
-			{#if version}<p class="version">Version {version}</p>{/if}
-			<p class="tagline">Write in the language you dream in.</p>
-
-			<div class="credits-section">
-				<h3 class="credits-heading">Developers</h3>
-				<p class="credits-name">
-					Hrishikesh Bhaskaran <span class="credits-handle">(stultus)</span>
-				</p>
-				<p class="credits-contact">
-					<a
-						href="mailto:hello@stultus.in"
-						class="credits-link"
-						onclick={(e) => openExternal(e, 'mailto:hello@stultus.in')}>hello@stultus.in</a
-					>
-					&middot;
-					<a
-						href="https://stultus.in"
-						class="credits-link"
-						onclick={(e) => openExternal(e, 'https://stultus.in')}>stultus.in</a
-					>
-				</p>
-				<p class="credits-name with-gap">Hiran Venugopalan</p>
-				<p class="credits-contact">
-					<a
-						href="mailto:hiran.v@gmail.com"
-						class="credits-link"
-						onclick={(e) => openExternal(e, 'mailto:hiran.v@gmail.com')}>hiran.v@gmail.com</a
-					>
-					&middot;
-					<a
-						href="https://hiran.in"
-						class="credits-link"
-						onclick={(e) => openExternal(e, 'https://hiran.in')}>hiran.in</a
-					>
-				</p>
-				<p class="credits-name with-gap">Abraham Joseph</p>
-				<p class="credits-contact">
-					<a
-						href="mailto:dreamingnomad@gmail.com"
-						class="credits-link"
-						onclick={(e) => openExternal(e, 'mailto:dreamingnomad@gmail.com')}
-						>dreamingnomad@gmail.com</a
-					>
-				</p>
+		<div class="card" use:focusTrap>
+			<button
+				type="button"
+				class="close"
+				onclick={() => {
+					open = false;
+				}}
+				aria-label="Close"><Icon name="close" /></button
+			>
+			<div class="opening">
+				<div class="title">
+					<h1 id="about-title"><Logo size={60} stroke={30} />Scriptty</h1>
+					<p>Write in the language you dream in.</p>
+				</div>
+				<div class="scene"><TeaShopScene night={themeStore.isDark} /></div>
 			</div>
 
-			<div class="credits-section">
-				<h3 class="credits-heading">Inputs &amp; Feedback</h3>
-				<p class="credits-name">Aashiq Abu <span class="credits-handle">(Filmmaker)</span></p>
-				<p class="credits-name">Sijith Vijayakumar</p>
+			<div class="credits">
+				<h2>Developers</h2>
+				<ul class="people">
+					{#each DEVELOPERS as person (person.name)}
+						<li>
+							<strong>{person.name}</strong>
+							{#if person.also}<span>{person.also}</span>{/if}
+							{@render link(`mailto:${person.email}`, person.email)}
+							{#if person.site}{@render link(`https://${person.site}`, person.site)}{/if}
+						</li>
+					{/each}
+				</ul>
+
+				<h2>Inputs and feedback</h2>
+				<ul class="people">
+					<li><strong>Aashiq Abu</strong><span>Filmmaker</span></li>
+					<li><strong>Sijith Vijayakumar</strong></li>
+				</ul>
 			</div>
 
-			<p class="license">
-				Titles in Nupuram, scripts in Courier Prime, Manjari and Noto Sans Malayalam.
-			</p>
-			<p class="license">MIT License &middot; &copy; 2026 Hrishikesh B.</p>
-
-			<div class="modal-footer">
-				<button
-					class="btn-ghost"
-					onclick={() => {
-						open = false;
-					}}>Close</button
-				>
-			</div>
+			<footer>
+				<p>
+					{version ? `Version ${version}. ` : ''}Free and open source, under the MIT License. © 2026
+					Hrishikesh B.
+				</p>
+				<p>Set in Manjari, Noto Sans Malayalam and Courier Prime. The logo is in Nupuram.</p>
+				<p class="links">
+					{@render link('https://stultus.in/scriptty', 'Website')}
+					{@render link('https://github.com/stultus/scriptty', 'Source code')}
+					{@render link('https://github.com/stultus/scriptty/issues', 'Report a problem')}
+				</p>
+			</footer>
 		</div>
 	</div>
 {/if}
@@ -127,133 +129,118 @@
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
+		z-index: var(--modal-z);
+		display: grid;
+		place-items: center;
 		background: var(--backdrop);
 		backdrop-filter: var(--backdrop-blur);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--modal-z);
 	}
-
-	.modal-card {
-		width: var(--modal-w-base);
-		max-width: 90vw;
-		max-height: 92vh;
+	.card {
+		position: relative;
+		width: min(820px, 100vw - 48px);
+		max-height: calc(100vh - 48px);
 		overflow-y: auto;
+		border-radius: 20px;
 		background: var(--surface-float);
-		border-radius: var(--modal-radius);
+		color: var(--text-primary);
 		box-shadow: var(--modal-shadow);
-		animation: modal-in var(--modal-anim-duration) ease-out;
 		font-family: var(--ui-font);
-		padding-bottom: 20px;
+		text-align: center;
+		animation: arrive var(--modal-anim-duration) ease-out;
 	}
-	.modal-card > :global(:not(.scene)) {
-		margin-left: var(--modal-padding);
-		margin-right: var(--modal-padding);
+	@keyframes arrive {
+		from {
+			opacity: 0;
+			transform: scale(0.98);
+		}
 	}
-
-	.scene {
-		height: 170px;
+	.close {
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border: none;
+		border-radius: 10px;
+		background: var(--surface-float);
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+	.close:hover {
+		background: var(--surface-hover);
+		color: var(--text-primary);
+	}
+	.opening {
+		position: relative;
 		overflow: hidden;
 		background: var(--sky);
+		color: var(--line);
 	}
-
-	.app-display {
-		margin-top: 20px;
-		font-family: var(--display-font);
-		font-size: 34px;
-		font-weight: 700;
-		line-height: 1.1;
-		color: var(--text-primary);
+	.title {
+		padding: 40px 24px 0;
 	}
-	.version {
-		margin-top: 4px;
-		font-size: 13px;
+	h1 {
+		display: inline-flex;
+		align-items: center;
+		gap: 14px;
+		font: 700 60px/1 var(--logo-font);
+	}
+	.title p {
+		margin-top: 12px;
+		font-size: 17px;
+	}
+	.scene {
+		width: 100%;
+		margin-top: -8px;
+	}
+	.credits {
+		padding: 40px 40px 0;
+	}
+	h2 {
+		font: 400 14px var(--ui-font);
 		color: var(--text-muted);
 	}
-	.tagline {
-		margin-top: 10px;
-		font-size: 15px;
+	.people {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 20px 52px;
+		margin: 12px 0 36px;
+		list-style: none;
+	}
+	.people li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		font-size: 13px;
 		color: var(--text-secondary);
 	}
-
-	.credits-section {
-		margin-top: 20px;
-	}
-	.credits-heading {
-		margin-bottom: 6px;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--text-muted);
-	}
-	.credits-name {
-		font-size: 14px;
-		font-weight: 600;
+	strong {
+		font: 700 19px/1.4 var(--display-font);
 		color: var(--text-primary);
 	}
-	.credits-handle {
-		font-weight: 400;
-		color: var(--text-muted);
-	}
-	.with-gap {
-		margin-top: 8px;
-	}
-	.credits-contact {
-		font-size: 13px;
-		color: var(--text-muted);
-	}
-	.credits-link {
+	a {
 		color: var(--accent);
 		text-decoration: none;
 	}
-	.credits-link:hover {
+	a:hover {
 		text-decoration: underline;
 	}
-	.license {
-		margin-top: 18px;
-		font-size: 12px;
-		line-height: 1.5;
-		color: var(--text-muted);
+	footer {
+		padding: 24px 40px 32px;
+		background: var(--surface-elevated);
+		font-size: 13px;
+		line-height: 1.7;
+		color: var(--text-secondary);
 	}
-	.license + .license {
-		margin-top: 2px;
-	}
-
-	@keyframes modal-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
-		}
-	}
-
-	.modal-footer {
-		margin-top: 18px;
-		align-self: stretch;
+	.links {
 		display: flex;
 		justify-content: center;
-	}
-
-	.btn-ghost {
-		height: 28px;
-		padding: 0 16px;
-		border-radius: var(--radius-sm);
-		border: none;
-		background: transparent;
-		color: var(--text-secondary);
-		font-size: 12px;
-		font-family: var(--ui-font);
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-ghost:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
+		gap: 28px;
+		margin-top: 12px;
+		font-weight: 600;
 	}
 </style>

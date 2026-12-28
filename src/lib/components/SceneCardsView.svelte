@@ -577,7 +577,7 @@
 		const card = source ? { ...source, scene_index: sceneOrder + 1, scheduled_date: '' } : null;
 		const tr = view.state.tr.insert(endPos, fragment);
 		tr.scrollIntoView();
-		view.dispatch(withCards(tr, { kind: 'insert', at: sceneOrder + 1, card }));
+		view.dispatch(withCards(tr, { kind: 'insert', at: sceneOrder + 1, held: { card } }));
 	}
 
 	// ─── Inline scene-heading edit ──────────────────────────────────────
@@ -709,11 +709,8 @@
 		const endPos =
 			sceneOrder + 1 < sceneBounds.length ? sceneBounds[sceneOrder + 1].offset : doc.content.size;
 
-		const gone = documentStore.activeSceneCards.find((c) => c.scene_index === sceneOrder);
 		const tr = view.state.tr.delete(startPos, endPos);
-		view.dispatch(
-			withCards(tr, { kind: 'remove', at: sceneOrder, card: gone ? { ...gone } : null })
-		);
+		view.dispatch(withCards(tr, { kind: 'remove', at: sceneOrder, held: { card: null } }));
 
 		// If the doc is now empty (scene_heading was the only block), ProseMirror
 		// enforces the `block+` rule on `doc` — we leave it as-is; next transaction

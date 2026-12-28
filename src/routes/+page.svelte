@@ -166,6 +166,17 @@
 	 *  menu bar must not throw that away. */
 	let titlePageUnsaved = $state(false);
 
+	/** Another script must not open under a title page that is still being typed:
+	 *  Save would then write the old words into the new script. */
+	async function titlePageInTheWay(): Promise<boolean> {
+		if (!titlePageUnsaved) return false;
+		await message('Save or close the title page first, then open the other script.', {
+			title: 'The title page has unsaved changes',
+			kind: 'info'
+		});
+		return true;
+	}
+
 	/** Open a window from the menu bar, in place of one that is already open */
 	function openWindow(open: () => void, needsScript = false) {
 		if (needsScript && !documentStore.document) return;
@@ -294,6 +305,7 @@
 	});
 
 	async function openFileDialog() {
+		if (await titlePageInTheWay()) return;
 		if (!(await documentStore.confirmIfDirty())) return;
 		const path = await open({
 			multiple: false,
@@ -952,6 +964,7 @@
 								? decodeURIComponent(url.replace('file://', ''))
 								: url;
 							if (filePath.endsWith('.screenplay')) {
+								if (await titlePageInTheWay()) return;
 								if (!(await documentStore.confirmIfDirty())) return;
 								await documentStore.openDocument(filePath);
 								break;

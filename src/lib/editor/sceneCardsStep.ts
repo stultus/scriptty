@@ -9,10 +9,15 @@ import type { Transaction } from 'prosemirror-state';
 import { Step, StepResult } from 'prosemirror-transform';
 import type { SceneCard } from '$lib/stores/documentStore.svelte';
 
+/** The notes of a scene that is out of the script. A step and its reverse share
+ *  one of these, so what goes back is what was there when the scene left. */
+export interface HeldCard {
+	card: SceneCard | null;
+}
+
 export type SceneChange =
 	| { kind: 'move'; from: number; to: number }
-	| { kind: 'insert'; at: number; card: SceneCard | null }
-	| { kind: 'remove'; at: number; card: SceneCard | null };
+	| { kind: 'insert' | 'remove'; at: number; held: HeldCard };
 
 class SceneCardsStep extends Step {
 	constructor(readonly change: SceneChange) {
@@ -52,11 +57,13 @@ function applyChange(cards: SceneCard[], change: SceneChange): SceneCard[] {
 			return card;
 		});
 	}
-	const { at, card } = change;
+	const { at, held } = change;
 	if (change.kind === 'insert') {
 		const moved = cards.map((c) => (c.scene_index >= at ? place(c, c.scene_index + 1) : c));
-		return card ? [...moved, { ...card, scene_index: at }] : moved;
+		return held.card ? [...moved, { ...held.card, scene_index: at }] : moved;
 	}
+	const leaving = cards.find((c) => c.scene_index === at);
+	held.card = leaving ? { ...leaving } : null;
 	return cards
 		.filter((c) => c.scene_index !== at)
 		.map((c) => (c.scene_index > at ? place(c, c.scene_index - 1) : c));

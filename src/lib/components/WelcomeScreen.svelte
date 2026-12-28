@@ -2,6 +2,7 @@
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import NewProjectDialog from './NewProjectDialog.svelte';
 	import PasteScriptDialog from './PasteScriptDialog.svelte';
+	import { loadRecentFiles } from '$lib/recentFiles';
 
 	let {
 		onOpen
@@ -14,27 +15,10 @@
 	// Recent files are stored client-side in localStorage. We keep this
 	// welcome-local instead of in the documentStore so it stays a pure UI
 	// concern and the store doesn't grow a persistent-state dependency.
-	let recent = $state<{ path: string; name: string }[]>(loadRecent());
+	let recent = $state(loadRecentFiles());
 	let showFilmDialog = $state(false);
 	let showSeriesDialog = $state(false);
 	let showPasteDialog = $state(false);
-
-	function loadRecent() {
-		try {
-			const raw = localStorage.getItem('scriptty-recent-files');
-			if (!raw) return [];
-			const parsed = JSON.parse(raw);
-			if (!Array.isArray(parsed)) return [];
-			return parsed
-				.filter(
-					(p): p is { path: string; name: string } =>
-						p && typeof p.path === 'string' && typeof p.name === 'string'
-				)
-				.slice(0, 6);
-		} catch {
-			return [];
-		}
-	}
 
 	function handleNewFilm() {
 		showFilmDialog = true;
@@ -59,6 +43,8 @@
 	async function handleOpenPath(path: string) {
 		if (!(await documentStore.confirmIfDirty())) return;
 		await documentStore.openDocument(path);
+		// A file that could not be found may have been removed from the list.
+		recent = loadRecentFiles();
 	}
 
 	function handlePasteScript() {

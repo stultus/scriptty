@@ -24,6 +24,7 @@
 	import WelcomeScreen from '$lib/components/WelcomeScreen.svelte';
 	import NewProjectDialog from '$lib/components/NewProjectDialog.svelte';
 	import { documentStore, type AnyImportSummary } from '$lib/stores/documentStore.svelte';
+	import { addRecentFile } from '$lib/recentFiles';
 	import { editorStore } from '$lib/stores/editorStore.svelte';
 	import { themeStore } from '$lib/stores/themeStore.svelte';
 	import { updateStore } from '$lib/stores/updateStore.svelte';
@@ -104,24 +105,6 @@
 		return path.split('/').pop() ?? path.split('\\').pop() ?? path;
 	}
 
-	// Remember recent files client-side — welcome screen pulls from this list.
-	function pushRecentFile(path: string) {
-		if (typeof localStorage === 'undefined' || !path) return;
-		try {
-			const name = (path.split('/').pop() ?? path.split('\\').pop() ?? path).replace(
-				/\.screenplay$/,
-				''
-			);
-			const raw = localStorage.getItem('scriptty-recent-files');
-			const list = raw ? (JSON.parse(raw) as { path: string; name: string }[]) : [];
-			const filtered = Array.isArray(list) ? list.filter((p) => p && p.path !== path) : [];
-			filtered.unshift({ path, name });
-			localStorage.setItem('scriptty-recent-files', JSON.stringify(filtered.slice(0, 6)));
-		} catch {
-			// ignore localStorage quota / JSON errors
-		}
-	}
-
 	async function handleOpenFromWelcome() {
 		await openFileDialog();
 	}
@@ -154,7 +137,7 @@
 	// list so the Welcome screen can surface it next launch.
 	$effect(() => {
 		const path = documentStore.currentPath;
-		if (path) pushRecentFile(path);
+		if (path) addRecentFile(path);
 	});
 
 	// Keep the OS window title in sync with the open document so the dock,
@@ -223,7 +206,7 @@
 			if (summary) importToast = { summary: { kind: 'fdx', ...summary }, filename: basename(path) };
 		} else {
 			await documentStore.openDocument(path);
-			if (documentStore.currentPath) pushRecentFile(documentStore.currentPath);
+			if (documentStore.currentPath) addRecentFile(documentStore.currentPath);
 		}
 	}
 
@@ -588,7 +571,7 @@
 					// Plugin may not be available in dev mode — ignore
 				}
 				if (openedFile && documentStore.currentPath) {
-					pushRecentFile(documentStore.currentPath);
+					addRecentFile(documentStore.currentPath);
 				}
 				// If nothing opened, fall through to the Welcome screen instead of
 				// auto-creating a new doc — the user picks Film / Series / Open there.

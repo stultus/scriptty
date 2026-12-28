@@ -829,6 +829,8 @@
 									<div class="ann-field">
 										<span class="ann-label">Description</span>
 										<textarea
+											aria-label="Description of scene {slot.sceneOrder +
+												(documentStore.activeSettings?.scene_number_start ?? 1)}"
 											class="ann-text"
 											class:collapsed={!expanded}
 											placeholder="Scene description..."
@@ -846,6 +848,8 @@
 									<div class="ann-field">
 										<span class="ann-label">Notes</span>
 										<textarea
+											aria-label="Notes for scene {slot.sceneOrder +
+												(documentStore.activeSettings?.scene_number_start ?? 1)}"
 											class="ann-text"
 											class:collapsed={!expanded}
 											placeholder="Additional notes..."
@@ -902,8 +906,8 @@
 	}
 
 	.editor-container {
-		flex: 0 0 680px;
-		max-width: 680px;
+		flex: 0 0 var(--page-width);
+		max-width: var(--page-width);
 		min-width: 0;
 		position: relative;
 	}
@@ -911,8 +915,8 @@
 	.annotations-gutter {
 		position: absolute;
 		top: 0;
-		/* Park the gutter just to the right of the centered 680px editor. */
-		left: calc(50% + 340px + 16px);
+		/* Park the gutter just to the right of the page. */
+		left: calc(50% + var(--page-width) / 2 + 16px);
 		width: 320px;
 	}
 
@@ -920,12 +924,6 @@
 		box-sizing: border-box;
 		flex-shrink: 0;
 		border-top: 1px solid transparent;
-	}
-
-	/* Add a visible separator between adjacent annotated slots */
-	.scene-slot:has(.ann-field) + .scene-slot:has(.ann-field) {
-		border-top-color: var(--border-subtle);
-		padding-top: 8px;
 	}
 
 	.slot-content {
@@ -947,13 +945,17 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		opacity: 0.7;
+		opacity: 0;
 		transition:
-			opacity 120ms ease,
-			background 120ms ease,
-			color 120ms ease;
+			opacity var(--motion-fast) ease,
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
+	.slot-content:hover .ann-toggle,
+	.ann-toggle:focus-visible {
+		opacity: 1;
+	}
 	.ann-toggle:hover {
 		opacity: 1;
 		background: var(--accent-muted);
@@ -961,18 +963,17 @@
 	}
 
 	.ann-field {
-		border-left: 2px solid var(--accent);
-		padding-left: 10px;
-		margin-bottom: 8px;
+		padding-left: 4px;
+		margin-bottom: 10px;
 	}
 
-	/* Shared tokens — keep in lock-step with .field-label in SceneCardsView.svelte */
+	/* Quiet until wanted: the script is what the page is for */
 	.ann-label {
 		display: block;
 		font-family: var(--ui-font);
 		font-size: var(--label-font-size);
-		font-weight: var(--label-font-weight);
-		color: var(--label-color);
+		font-weight: 400;
+		color: var(--text-muted);
 		margin-bottom: 2px;
 	}
 
@@ -1023,7 +1024,7 @@
 		/* Per-document font size (#123) — driven by Settings → Editor text
        size. Default falls back to the historical 14px when the setting
        is missing on legacy files. */
-		font-size: var(--editor-font-size, 14px);
+		font-size: calc(var(--editor-font-size, 14px) * var(--page-scale));
 		line-height: 1.6;
 		color: var(--text-on-page);
 		background-color: var(--page-bg);
@@ -1047,7 +1048,7 @@
      catches scene boundaries before parsing words (issue #70). */
 	:global(.ProseMirror .scene-heading) {
 		font-weight: 700;
-		font-size: 15px;
+		font-size: calc(15px * var(--page-scale));
 		letter-spacing: 0.04em;
 		margin-top: 2em;
 		margin-bottom: 0.5em;
@@ -1066,13 +1067,25 @@
 		font-family: var(--editor-font-en), ui-monospace, monospace;
 		font-style: normal;
 		font-weight: 700;
-		font-size: 17px;
+		font-size: calc(17px * var(--page-scale));
 		line-height: inherit;
 		color: var(--text-secondary);
 		letter-spacing: -0.01em;
 		font-variant-numeric: tabular-nums;
 		pointer-events: none;
 		user-select: none;
+	}
+
+	/* A new script: what the first line looks like. It is never part of the text. */
+	:global(.ProseMirror > .scene-heading:only-child:has(> br:only-child)::after) {
+		content: 'INT. ചായക്കട - NIGHT';
+		position: absolute;
+		top: 0;
+		left: 0;
+		color: var(--text-on-page-muted);
+		font-weight: 400;
+		opacity: 0.6;
+		pointer-events: none;
 	}
 
 	:global(.ProseMirror .scene-heading.time-day::before) {
@@ -1089,7 +1102,7 @@
 		align-items: baseline;
 		gap: 6px;
 		font-family: var(--ui-font);
-		font-size: 11px;
+		font-size: calc(11px * var(--page-scale));
 		line-height: 1.5;
 		margin: 0 0 0.9em 0;
 		padding: 0;
@@ -1098,7 +1111,7 @@
 	}
 
 	:global(.ProseMirror .scene-characters-label) {
-		font-size: 10px;
+		font-size: calc(10px * var(--page-scale));
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.1em;
@@ -1112,7 +1125,7 @@
 	}
 
 	:global(.ProseMirror .scene-characters-names) {
-		font-size: 11.5px;
+		font-size: calc(11.5px * var(--page-scale));
 		font-weight: 500;
 		color: var(--text-on-page);
 		opacity: 0.75;
@@ -1209,7 +1222,7 @@
 		border-radius: var(--radius-sm);
 		box-shadow: 0 4px 16px var(--shadow-medium);
 		font-family: var(--ui-font);
-		font-size: 13px;
+		font-size: calc(13px * var(--page-scale));
 	}
 
 	:global(.autocomplete-item) {

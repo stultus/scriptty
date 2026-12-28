@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { describePages, describeScenePages, pagesFor, pagesForNode } from '$lib/screenplayLength';
 	import { Fragment, type Node as PMNode } from 'prosemirror-model';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { moveScene, moveStep } from '$lib/editor/moveScene';
+	import { duration, scrollBehavior } from '$lib/motion';
 	import { flip } from 'svelte/animate';
 	import { cubicInOut } from 'svelte/easing';
 	import { confirm } from '@tauri-apps/plugin-dialog';
@@ -8,16 +11,20 @@
 	import { editorStore } from '$lib/stores/editorStore.svelte';
 
 	import { screenplaySchema } from '$lib/editor/schema';
-	import { InputModeManager } from '$lib/editor/input/InputModeManager';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 	import EpisodeCardsView from '$lib/components/EpisodeCardsView.svelte';
 	import DatePicker from '$lib/components/DatePicker.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import ElementIcon from '$lib/components/ElementIcon.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import LightStrip from '$lib/components/LightStrip.svelte';
+	import SceneFrame from '$lib/components/illustrations/SceneFrame.svelte';
+	import { describeScene, parseSceneMetas, type SceneMeta } from '$lib/sceneMeta';
 
 	// Map the font setting slug to a CSS font-family name
 	let fontFamily = $derived(
 		documentStore.currentFont === 'manjari' ? 'Manjari' : 'Noto Sans Malayalam'
 	);
-
-	const inputManager = InputModeManager.getInstance();
 
 	// ─── Card view level (#134) ───────────────────────────────────────
 	// For series projects, the Card View opens at the Episode level by
@@ -55,6 +62,14 @@
 	// Mirror of EpisodeCardsView's compact toggle: collapses each scene
 	// card to a single row (number · setting · heading · cast · pages).
 	// Persisted to localStorage so the writer's choice sticks.
+	const EPISODES_COMPACT_KEY = 'scriptty-episodes-compact';
+	let episodesCompact = $state(
+		typeof localStorage !== 'undefined' && localStorage.getItem(EPISODES_COMPACT_KEY) === '1'
+	);
+	$effect(() => {
+		if (typeof localStorage === 'undefined') return;
+		localStorage.setItem(EPISODES_COMPACT_KEY, episodesCompact ? '1' : '0');
+	});
 	const SCENE_COMPACT_KEY = 'scriptty-scenes-compact';
 	let sceneCompact = $state(false);
 	if (typeof localStorage !== 'undefined') {
@@ -101,14 +116,13 @@
 	/** Series-wide totals for the Episode-level hero (#140). Producers
 	 *  scanning the series want scope at a glance — total scenes, total
 	 *  pages — alongside the episode count. Cheap derived: walks every
-	 *  episode's content once, counts scene_heading nodes and total text
-	 *  length. */
-	let seriesTotals = $derived.by<{ scenes: number; pages: string } | null>(() => {
+	 *  episode's content once. */
+	let seriesTotals = $derived.by<{ scenes: number; pages: number } | null>(() => {
 		if (!documentStore.isSeries) return null;
 		const _v = documentStore.contentVersionDebounced; // re-derive on edits
 		const eps = documentStore.document?.series?.episodes ?? [];
 		let scenes = 0;
-		let chars = 0;
+		let pages = 0;
 		for (const ep of eps) {
 			const content = ep.content as {
 				content?: Array<{ type?: string; content?: Array<{ text?: string }> }>;
@@ -116,57 +130,11 @@
 			if (!content?.content) continue;
 			for (const node of content.content) {
 				if (node.type === 'scene_heading') scenes++;
-				const inner = node.content ?? [];
-				for (const c of inner) chars += (c.text ?? '').length;
 			}
+			pages += pagesFor(content.content, documentStore.currentFont);
 		}
-		const pages = Math.max(0.1, chars / 3000).toFixed(1);
 		return { scenes, pages };
 	});
-
-	/** Handle Malayalam input in card textareas */
-	function handleKeydown(event: KeyboardEvent) {
-		if (event.ctrlKey && event.code === 'Space') {
-			event.preventDefault();
-			inputManager.toggle();
-			return;
-		}
-		if (!inputManager.isMalayalam) return;
-		if (event.metaKey || event.ctrlKey) return;
-		if (
-			[
-				'Space',
-				'Enter',
-				'Backspace',
-				'Delete',
-				'ArrowLeft',
-				'ArrowRight',
-				'ArrowUp',
-				'ArrowDown',
-				'Home',
-				'End'
-			].includes(event.code)
-		) {
-			inputManager.resetMozhi();
-			return;
-		}
-		if (event.key.length === 1 && !event.altKey) {
-			const result = inputManager.processKey(event.key);
-			if (result !== null) {
-				event.preventDefault();
-				const ta = event.target as HTMLTextAreaElement;
-				const start = ta.selectionStart;
-				const end = ta.selectionEnd;
-				const deleteFrom = start - result.deleteBack;
-				const newValue = ta.value.substring(0, deleteFrom) + result.text + ta.value.substring(end);
-				ta.value = newValue;
-				const newPos = deleteFrom + result.text.length;
-				ta.selectionStart = newPos;
-				ta.selectionEnd = newPos;
-				ta.dispatchEvent(new Event('input', { bubbles: true }));
-			}
-		}
-	}
 
 	/** Parsed scene data with auto-populated and manual fields */
 	interface SceneCardData {
@@ -174,10 +142,11 @@
 		/** 0-based scene order for scene_cards lookup */
 		sceneOrder: number;
 		heading: string;
-		location: string;
-		time: string;
+		/** Place, setting and time of day, read from the heading */
+		meta: SceneMeta;
 		characters: string[];
-		pageEstimate: string;
+		/** Estimated length in pages */
+		pages: number;
 		/** Index into the top-level ProseMirror content array */
 		contentIndex: number;
 		/** Manually written description */
@@ -250,15 +219,6 @@
 	let ghostOffsetX = 0;
 	let ghostOffsetY = 0;
 
-	/** Parse INT./EXT., location, and time from a scene heading */
-	function parseSceneHeading(heading: string): { location: string; time: string } {
-		const match = heading.match(/^(?:INT\.|EXT\.|INT\.\/EXT\.)\s*(.+?)\s*-\s*(.+)$/i);
-		if (match) {
-			return { location: match[1].trim(), time: match[2].trim() };
-		}
-		return { location: heading, time: '' };
-	}
-
 	/** Build scene cards from the ProseMirror content and stored scene_cards data.
 	 *
 	 *  Perf (#99): tracks ONLY contentVersionDebounced — the actual content,
@@ -291,15 +251,14 @@
 		};
 		if (!content.content) return [];
 
-		const result: SceneCardData[] = [];
+		const result: Omit<SceneCardData, 'meta'>[] = [];
 		const startNum = documentStore.activeSettings?.scene_number_start ?? 1;
 		let sceneNumber = startNum - 1;
 		let sceneOrder = -1; // 0-based scene index for scene_cards lookup
 		let currentCharacters: string[] = [];
-		let currentCharCount = 0;
+		let currentPages = 0;
+		const font = documentStore.currentFont;
 		let currentHeading = '';
-		let currentLocation = '';
-		let currentTime = '';
 		let currentContentIndex = -1;
 
 		// Track occurrence counter per heading so duplicate headings still get
@@ -309,17 +268,14 @@
 		function pushCurrentScene() {
 			if (sceneNumber < startNum) return;
 			const storedCard = sceneCards.find((c) => c.scene_index === sceneOrder);
-			const pages = Math.max(0.1, currentCharCount / 3000);
 			const occurrence = headingCounts[currentHeading] ?? 0;
 			headingCounts[currentHeading] = occurrence + 1;
 			result.push({
 				sceneNumber,
 				sceneOrder,
 				heading: currentHeading,
-				location: currentLocation,
-				time: currentTime,
 				characters: [...currentCharacters],
-				pageEstimate: `~${pages.toFixed(1)} pages`,
+				pages: currentPages,
 				contentIndex: currentContentIndex,
 				description: storedCard?.description ?? '',
 				shootNotes: storedCard?.shoot_notes ?? '',
@@ -338,13 +294,10 @@
 				sceneNumber++;
 				sceneOrder++;
 				currentCharacters = [];
-				currentCharCount = 0;
+				currentPages = 0;
 				currentContentIndex = i;
 
 				currentHeading = (node.content ?? []).map((c) => c.text ?? '').join('');
-				const parsed = parseSceneHeading(currentHeading);
-				currentLocation = parsed.location;
-				currentTime = parsed.time;
 			} else if (node.type === 'character') {
 				const name = (node.content ?? [])
 					.map((c) => c.text ?? '')
@@ -355,29 +308,59 @@
 				}
 			}
 
-			if (node.content) {
-				currentCharCount += node.content.reduce((sum, c) => sum + (c.text ?? '').length, 0);
-			}
+			currentPages += pagesForNode(node, font);
 		}
 
 		pushCurrentScene();
-		return result;
+		const metas = parseSceneMetas(result.map((card) => card.heading));
+		return result.map((card, i) => ({ ...card, meta: metas[i] }));
 	}
 
-	// Count + noun shown in the masthead right column. Reads from cards
-	// when at scenes level, episodes when at episodes level.
-	let heroCountValue = $derived(
-		heroIsEpisodesLevel ? (documentStore.document?.series?.episodes?.length ?? 0) : cards.length
-	);
-	let heroCountNoun = $derived(
-		heroIsEpisodesLevel
-			? heroCountValue === 1
-				? 'episode'
-				: 'episodes'
-			: heroCountValue === 1
-				? 'scene'
-				: 'scenes'
-	);
+	let totalPages = $derived(cards.reduce((sum, card) => sum + card.pages, 0));
+
+	/** Cards whose notes and shoot plan are open for editing. */
+	let openDetails = $state<Record<string, boolean>>({});
+
+	/** Scroll a card into view and light it up for a moment. */
+	let spotlight = $state(-1);
+	function goToCard(index: number) {
+		const order = cards[index]?.sceneOrder ?? -1;
+		gridEl
+			?.querySelector(`[data-order="${order}"]`)
+			?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+		spotlight = order;
+		setTimeout(() => {
+			if (spotlight === order) spotlight = -1;
+		}, 1400);
+	}
+
+	/** Heading above a card when grouped: set on the first card of each group. */
+	function groupStart(index: number): string | null {
+		if (!groupByLocation) return null;
+		const name = displayCards[index].locationGroup.trim();
+		const before = index > 0 ? displayCards[index - 1].locationGroup.trim() : null;
+		return name === before ? null : name || 'No location group';
+	}
+
+	/** "2027-02-03" as "3 Feb". Anything else is shown as the writer typed it. */
+	function shortDate(value: string): string {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+		const date = new Date(`${value}T00:00:00`);
+		return Number.isNaN(date.getTime())
+			? value
+			: date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+	}
+
+	/** Grow a text box to fit what is in it. */
+	function autoGrow(node: HTMLTextAreaElement, _value: string) {
+		const fit = () => {
+			node.style.height = 'auto';
+			node.style.height = `${node.scrollHeight}px`;
+		};
+		queueMicrotask(fit);
+		node.addEventListener('input', fit);
+		return { update: fit, destroy: () => node.removeEventListener('input', fit) };
+	}
 
 	/** Defaults for a freshly-created SceneCard — keeps the create paths
 	 *  in sync as the schema grows (#124 added two new optional fields). */
@@ -513,7 +496,7 @@
 		window.removeEventListener('mouseup', handleMouseUp);
 
 		if (to !== null && from !== to) {
-			reorderScene(from, to);
+			moveScene(from - 1, to - 1);
 		}
 	}
 
@@ -551,94 +534,14 @@
 		window.addEventListener('mouseup', handleMouseUp);
 	}
 
-	/**
-	 * Reorder a scene in the ProseMirror document.
-	 *
-	 * Same logic as SceneNavigator: a "scene" is a scene_heading node and all
-	 * nodes following it until the next scene_heading (or end of document).
-	 * Delete + insert in a single ProseMirror transaction for Cmd+Z undo.
-	 */
-	function reorderScene(fromNumber: number, toNumber: number) {
-		const view = editorStore.view;
-		if (!view) return;
-
-		const doc = view.state.doc;
-
-		// Collect scene boundaries: { childIndex, offset } for each scene_heading
-		const sceneBounds: { childIndex: number; offset: number }[] = [];
-		doc.forEach((node, offset, index) => {
-			if (node.type.name === 'scene_heading') {
-				sceneBounds.push({ childIndex: index, offset });
-			}
-		});
-
-		if (fromNumber < 1 || fromNumber > sceneBounds.length) return;
-		if (toNumber < 1 || toNumber > sceneBounds.length) return;
-
-		const fromIdx = fromNumber - 1;
-		const toIdx = toNumber - 1;
-
-		// Source scene child range
-		const fromChildStart = sceneBounds[fromIdx].childIndex;
-		const fromChildEnd =
-			fromIdx + 1 < sceneBounds.length ? sceneBounds[fromIdx + 1].childIndex : doc.childCount;
-
-		// Collect the source scene's nodes
-		const sceneNodes: PMNode[] = [];
-		for (let i = fromChildStart; i < fromChildEnd; i++) {
-			sceneNodes.push(doc.child(i));
-		}
-
-		// Source scene position range
-		const fromStartPos = sceneBounds[fromIdx].offset;
-		const fromEndPos =
-			fromIdx + 1 < sceneBounds.length ? sceneBounds[fromIdx + 1].offset : doc.content.size;
-
-		// Insertion position
-		let insertPos: number;
-		if (toNumber < fromNumber) {
-			insertPos = sceneBounds[toIdx].offset;
-		} else {
-			insertPos = toIdx + 1 < sceneBounds.length ? sceneBounds[toIdx + 1].offset : doc.content.size;
-		}
-
-		const fragment = Fragment.from(sceneNodes);
-		const tr = view.state.tr;
-
-		if (insertPos <= fromStartPos) {
-			tr.insert(insertPos, fragment);
-			const shift = fragment.size;
-			tr.delete(fromStartPos + shift, fromEndPos + shift);
-		} else {
-			tr.delete(fromStartPos, fromEndPos);
-			const shift = fromEndPos - fromStartPos;
-			tr.insert(insertPos - shift, fragment);
-		}
-
-		tr.scrollIntoView();
-		view.dispatch(tr);
-
-		// Remap scene_cards indices to follow the reordered scenes.
-		// When a scene moves from fromIdx to toIdx, all indices in between shift.
-		if (documentStore.document) {
-			for (const card of documentStore.activeSceneCards) {
-				if (card.scene_index === fromIdx) {
-					card.scene_index = toIdx;
-				} else if (fromIdx < toIdx) {
-					// Moving forward: scenes between from+1 and to shift down by 1
-					if (card.scene_index > fromIdx && card.scene_index <= toIdx) {
-						card.scene_index--;
-					}
-				} else {
-					// Moving backward: scenes between to and from-1 shift up by 1
-					if (card.scene_index >= toIdx && card.scene_index < fromIdx) {
-						card.scene_index++;
-					}
-				}
-			}
-		}
-
-		documentStore.markDirty();
+	/** Alt with an arrow moves the card, and focus goes along with it. */
+	async function handleFrameKey(event: KeyboardEvent, order: number) {
+		const step = moveStep(event);
+		if (!step || groupByLocation) return;
+		event.preventDefault();
+		if (!moveScene(order, order + step)) return;
+		await tick();
+		gridEl?.querySelector<HTMLElement>(`[data-order="${order + step}"] .card-frame`)?.focus();
 	}
 
 	/** Duplicate a scene (#163). Clones the scene_heading + every
@@ -647,7 +550,7 @@
 	 *  scene_card's authored fields onto the new card. All other cards
 	 *  with scene_index > source shift up by one to track the new
 	 *  ordering. */
-	function duplicateScene(sceneNumber: number, sceneOrder: number) {
+	function duplicateScene(sceneOrder: number) {
 		const view = editorStore.view;
 		if (!view) return;
 		const doc = view.state.doc;
@@ -657,8 +560,8 @@
 		doc.forEach((node, offset, index) => {
 			if (node.type.name === 'scene_heading') bounds.push({ childIndex: index, offset });
 		});
-		if (sceneNumber < 1 || sceneNumber > bounds.length) return;
-		const idx = sceneNumber - 1;
+		if (sceneOrder < 0 || sceneOrder >= bounds.length) return;
+		const idx = sceneOrder;
 
 		const childStart = bounds[idx].childIndex;
 		const childEnd = idx + 1 < bounds.length ? bounds[idx + 1].childIndex : doc.childCount;
@@ -706,11 +609,13 @@
 	// grid. Commits on Enter / blur; Escape reverts. Writes the new text
 	// back into the underlying scene_heading node so the editor view
 	// sees the same value.
+	// Scenes are found by their place in the script (1 for the first), not by
+	// their printed number, which can start anywhere (scene_number_start).
 	let editingHeadingFor = $state<number | null>(null);
 	let headingDraft = $state('');
 
-	function beginHeadingEdit(sceneNumber: number, current: string) {
-		editingHeadingFor = sceneNumber;
+	function beginHeadingEdit(ordinal: number, current: string) {
+		editingHeadingFor = ordinal;
 		headingDraft = current;
 	}
 
@@ -719,10 +624,10 @@
 		headingDraft = '';
 	}
 
-	function commitHeadingEdit(sceneNumber: number) {
-		if (editingHeadingFor !== sceneNumber) return;
+	function commitHeadingEdit(ordinal: number) {
+		if (editingHeadingFor !== ordinal) return;
 		const next = headingDraft.trim().toUpperCase();
-		writeSceneHeading(sceneNumber, next);
+		writeSceneHeading(ordinal, next);
 		editingHeadingFor = null;
 		headingDraft = '';
 	}
@@ -731,7 +636,7 @@
 	 *  Mirrors how the editor's autoUppercase plugin treats the heading
 	 *  — uppercase on commit. Empty string is allowed (writer wants to
 	 *  re-author it). */
-	function writeSceneHeading(sceneNumber: number, newText: string) {
+	function writeSceneHeading(ordinal: number, newText: string) {
 		const view = editorStore.view;
 		if (!view) return;
 		const doc = view.state.doc;
@@ -741,7 +646,7 @@
 		doc.forEach((node, offset) => {
 			if (node.type.name === 'scene_heading') {
 				count++;
-				if (count === sceneNumber) {
+				if (count === ordinal) {
 					targetPos = offset;
 					targetSize = node.content.size;
 				}
@@ -761,10 +666,10 @@
 		documentStore.markDirty();
 	}
 
-	function handleHeadingKeydown(event: KeyboardEvent, sceneNumber: number) {
+	function handleHeadingKeydown(event: KeyboardEvent, ordinal: number) {
 		if (event.key === 'Enter') {
 			event.preventDefault();
-			commitHeadingEdit(sceneNumber);
+			commitHeadingEdit(ordinal);
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			cancelHeadingEdit();
@@ -852,323 +757,266 @@
 	}
 </script>
 
+{#snippet density(compact: boolean, set: (on: boolean) => void)}
+	<div class="segmented" role="group" aria-label="Card size">
+		<button type="button" class:on={!compact} aria-pressed={!compact} onclick={() => set(false)}
+			><Icon name="grid" size={14} />Storyboard</button
+		>
+		<button
+			type="button"
+			class:on={compact}
+			aria-pressed={compact}
+			title="One line for each card"
+			onclick={() => set(true)}><Icon name="rows" size={14} />Compact</button
+		>
+	</div>
+{/snippet}
+
 <div class="scene-cards-view" style="--editor-font-ml: '{fontFamily}'">
-	<!-- Hero header — makes the current level (Episodes vs Scenes)
-       impossible to miss (#150). The big title states what level you're
-       at; the subtitle gives context (series name or episode title).
-       For series projects in the Scenes level, a breadcrumb above the
-       title hands the writer back to Episodes — it's a drill-down
-       hierarchy, not a parallel-view toggle. -->
 	<header class="cards-hero">
-		<div class="hero-left">
-			{#if heroIsSeriesScenes}
-				<div class="hero-eyebrow">
-					<button
-						type="button"
-						class="hero-back"
-						onclick={backToEpisodes}
-						aria-label="Back to episodes"
-					>
-						<svg
-							width="11"
-							height="11"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"><path d="M15 18 L9 12 L15 6" /></svg
-						>
-						<span>Episodes</span>
+		<div class="hero-row">
+			<div class="hero-text">
+				{#if heroIsSeriesScenes}
+					<button type="button" class="hero-back" onclick={backToEpisodes}>
+						<Icon name="left" size={14} />All episodes
 					</button>
-
-					<span class="eyebrow-context"
-						>Episode {String(documentStore.activeEpisode?.number ?? 1).padStart(2, '0')}</span
-					>
-				</div>
-			{/if}
-
-			<h1 class="display-title">
-				{#if heroIsEpisodesLevel}Episodes{:else}Scenes{/if}
-			</h1>
-
-			<p class="hero-subtitle">
-				{#if heroIsEpisodesLevel}
-					<span class="subtitle-name"
-						>{documentStore.document?.series?.title || 'Untitled Series'}</span
-					>
-					{#if seriesTotals}
-						<span class="subtitle-meta">
-							<span class="meta-sep" aria-hidden="true">·</span>
-							<strong>{seriesTotals.scenes}</strong>
-							{seriesTotals.scenes === 1 ? 'scene' : 'scenes'}
-							<span class="meta-sep" aria-hidden="true">·</span>
-							<strong>~{seriesTotals.pages}</strong> pages
-						</span>
-					{/if}
-				{:else if heroIsSeriesScenes}
-					<span class="subtitle-name"
-						>{documentStore.activeEpisode?.title?.trim() || 'Untitled episode'}</span
-					>
-				{:else}
-					<span class="subtitle-name"
-						>{documentStore.activeMeta?.title?.trim() || 'Untitled screenplay'}</span
-					>
 				{/if}
-			</p>
-		</div>
-
-		<div class="hero-right">
-			<div class="hero-stat">
-				<strong class="stat-value">{heroCountValue}</strong>
-				<span class="stat-label">{heroCountNoun}</span>
+				<h1 class="display-title">
+					{#if heroIsEpisodesLevel}
+						{documentStore.document?.series?.title || 'Untitled series'}
+					{:else if heroIsSeriesScenes}
+						{documentStore.activeEpisode?.title?.trim() || 'Untitled episode'}
+					{:else}
+						{documentStore.activeMeta?.title?.trim() || 'Untitled screenplay'}
+					{/if}
+				</h1>
+				<p class="hero-facts">
+					{#if heroIsEpisodesLevel}
+						{@const count = documentStore.document?.series?.episodes?.length ?? 0}
+						{count}
+						{count === 1 ? 'episode' : 'episodes'}{#if seriesTotals}, {seriesTotals.scenes}
+							{seriesTotals.scenes === 1 ? 'scene' : 'scenes'}, {describePages(
+								seriesTotals.pages
+							)}{/if}
+					{:else}
+						{#if heroIsSeriesScenes}Episode {documentStore.activeEpisode?.number ?? 1},
+						{/if}{cards.length}
+						{cards.length === 1 ? 'scene' : 'scenes'}, {describePages(totalPages)}
+					{/if}
+				</p>
 			</div>
 
-			{#if cardLevel === 'scenes'}
-				<div class="hero-toolbar" role="group" aria-label="View options">
-					<label
-						class="toolbar-toggle"
-						class:on={sceneCompact}
-						title="Compact view collapses each card to a single row — useful for at-a-glance episode planning"
-					>
-						<input type="checkbox" bind:checked={sceneCompact} />
-						<span class="toggle-mark" aria-hidden="true"></span>
-						<span class="toggle-text">Compact</span>
-					</label>
-					<label
-						class="toolbar-toggle"
+			<div class="hero-tools">
+				{#if heroIsEpisodesLevel}
+					{@render density(episodesCompact, (on) => (episodesCompact = on))}
+				{:else}
+					<button
+						type="button"
+						class="tool"
 						class:on={groupByLocation}
-						title="Cluster cards by their Location group, then by Shoot date"
+						aria-pressed={groupByLocation}
+						title="Put scenes with the same location group together, then sort them by shoot date"
+						onclick={() => (groupByLocation = !groupByLocation)}
+						><Icon name="pin" size={14} />Group by location</button
 					>
-						<input type="checkbox" bind:checked={groupByLocation} />
-						<span class="toggle-mark" aria-hidden="true"></span>
-						<span class="toggle-text">Group by location</span>
-					</label>
-				</div>
-			{/if}
+					{@render density(sceneCompact, (on) => (sceneCompact = on))}
+				{/if}
+			</div>
 		</div>
+
+		{#if !heroIsEpisodesLevel}
+			<LightStrip
+				scenes={cards.map((card) => ({
+					key: card.key,
+					number: card.sceneNumber,
+					label: card.heading || 'Untitled scene',
+					light: card.meta.light,
+					pages: card.pages
+				}))}
+				onpick={goToCard}
+			/>
+		{/if}
 	</header>
 
-	{#if documentStore.isSeries && cardLevel === 'episodes'}
-		<!-- Episode-level grid (#134). The inner component handles its own
-         drag-reorder, rename, delete, and add. Drilling is via callback. -->
-		<div class="episodes-pane">
-			<EpisodeCardsView onOpenEpisode={openEpisode} />
-		</div>
+	{#if heroIsEpisodesLevel}
+		<EpisodeCardsView onOpenEpisode={openEpisode} compact={episodesCompact} />
+	{:else if cards.length === 0}
+		<EmptyState
+			art="cards"
+			title="No scenes yet"
+			action="Add a scene"
+			onAction={addScene}
+			width={220}
+		>
+			Every scene in the script gets a card here, with room for what happens, who is there and the
+			plan for the shoot.
+		</EmptyState>
 	{:else}
 		<div class="cards-grid" class:compact={sceneCompact} bind:this={gridEl}>
-			{#each displayCards as card (card.key)}
-				{@const headingUpper = card.heading.toUpperCase()}
-				{@const cardSetting =
-					headingUpper.startsWith('INT./EXT.') || headingUpper.startsWith('INT/EXT')
-						? 'INT_EXT'
-						: headingUpper.startsWith('INT.') || headingUpper.startsWith('INT ')
-							? 'INT'
-							: headingUpper.startsWith('EXT.') || headingUpper.startsWith('EXT ')
-								? 'EXT'
-								: ''}
-				<!-- A card with no authored content (no description, no notes, no
-           extras, no schedule) reads as a "skeleton" so the writer can
-           tell at a glance which scenes are outlined vs untouched (#162).
-           Adding any field makes it a real card. -->
+			{#each displayCards as card, index (card.key)}
+				{@const ordinal = card.sceneOrder + 1}
+				{@const group = groupStart(index)}
 				{@const isSkeleton =
 					!card.description.trim() &&
 					!card.shootNotes.trim() &&
 					!card.extraCharacters.trim() &&
 					!card.scheduledDate.trim() &&
 					!card.locationGroup.trim()}
-				{@const hasProduction = !!(
+				{@const hasPlan = !!(
+					card.shootNotes.trim() ||
 					card.extraCharacters.trim() ||
-					card.locationGroup.trim() ||
-					card.scheduledDate.trim()
+					card.scheduledDate.trim() ||
+					card.locationGroup.trim()
 				)}
-				{@const settingWord =
-					cardSetting === 'INT'
-						? 'Interior'
-						: cardSetting === 'EXT'
-							? 'Exterior'
-							: cardSetting === 'INT_EXT'
-								? 'Interior and exterior'
-								: ''}
-				{@const timeWord = (card.time ?? '').toUpperCase()}
+				{@const detailsOpen = openDetails[card.key] ?? false}
 				<div
-					class="card scene-card"
-					class:dragging={dragFromScene === card.sceneOrder + 1}
-					class:drop-target={dropTargetScene === card.sceneOrder + 1}
-					class:skeleton={isSkeleton}
-					data-time={timeWord}
-					animate:flip={{ duration: 450, easing: cubicInOut }}
+					class="cell"
+					class:starts-group={group !== null}
+					animate:flip={{ duration: duration(450), easing: cubicInOut }}
 				>
-					<div
-						class="card-gutter"
-						class:disabled={groupByLocation}
-						onmousedown={(e: MouseEvent) => {
-							if (!groupByLocation) startDrag(e, card.sceneOrder + 1);
-						}}
-						role="button"
-						tabindex="-1"
-						aria-label={groupByLocation
-							? `Scene ${card.sceneNumber} (drag disabled while grouped)`
-							: `Drag to reorder scene ${card.sceneNumber}`}
-						title={groupByLocation
-							? 'Switch off "Group by location" to drag-reorder'
-							: 'Drag to reorder'}
+					{#if groupByLocation}
+						<p class="group-name">{group ?? ''}</p>
+					{/if}
+					<article
+						class="scene-card"
+						class:dragging={dragFromScene === ordinal}
+						class:drop-target={dropTargetScene === ordinal}
+						class:skeleton={isSkeleton}
+						class:spotlight={spotlight === card.sceneOrder}
+						data-order={card.sceneOrder}
 					>
-						<span class="gutter-number">{String(card.sceneNumber).padStart(2, '0')}</span>
-					</div>
-
-					<div class="card-body">
-						<header class="card-header">
-							<div class="card-eyebrow">
-								{#if settingWord}<span class="eb-setting">{settingWord}</span>{/if}
-								{#if settingWord && timeWord}<span class="eb-sep" aria-hidden="true">·</span>{/if}
-								{#if timeWord}<span class="eb-time"
-										>{timeWord.charAt(0) + timeWord.slice(1).toLowerCase()}</span
-									>{/if}
-								{#if !settingWord && !timeWord}<span class="eb-empty">No slug yet</span>{/if}
-							</div>
-
-							<div class="card-actions-cluster">
-								<button
-									class="card-delete"
-									type="button"
-									onclick={() => duplicateScene(card.sceneNumber, card.sceneOrder)}
-									aria-label="Duplicate scene {card.sceneNumber}"
-									title="Duplicate scene"
-								>
-									<svg
-										width="14"
-										height="14"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<rect x="9" y="9" width="11" height="11" rx="2" />
-										<path d="M5 15 H4 A1 1 0 0 1 3 14 V4 A1 1 0 0 1 4 3 H14 A1 1 0 0 1 15 4 V5" />
-									</svg>
-								</button>
-								<button
-									class="card-delete"
-									type="button"
-									onclick={() => deleteScene(card.sceneNumber, card.sceneOrder)}
-									aria-label="Delete scene {card.sceneNumber}"
-									title="Delete scene"
-								>
-									<svg
-										width="14"
-										height="14"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<polyline points="3 6 5 6 21 6"></polyline>
-										<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-										<path d="M10 11v6"></path>
-										<path d="M14 11v6"></path>
-										<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-									</svg>
-								</button>
-							</div>
-						</header>
-
-						<!-- Slug — the scene heading in big Courier. Click-to-rename. -->
-						{#if editingHeadingFor === card.sceneNumber}
-							<!-- svelte-ignore a11y_autofocus -->
-							<input
-								class="card-heading-input"
-								bind:value={headingDraft}
-								onblur={() => commitHeadingEdit(card.sceneNumber)}
-								onkeydown={(e) => handleHeadingKeydown(e, card.sceneNumber)}
-								placeholder="INT. LOCATION — TIME"
-								autofocus
-							/>
-						{:else}
+						<div
+							class="card-frame"
+							class:fixed={groupByLocation}
+							data-light={card.meta.light ?? 'none'}
+							onmousedown={(e: MouseEvent) => {
+								if (!groupByLocation) startDrag(e, ordinal);
+							}}
+							onkeydown={(e) => handleFrameKey(e, card.sceneOrder)}
+							role="button"
+							tabindex={groupByLocation ? -1 : 0}
+							aria-disabled={groupByLocation}
+							aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+							aria-label={groupByLocation
+								? `Scene ${card.sceneNumber}`
+								: `Scene ${card.sceneNumber}, ${card.meta.place || 'untitled'}. Press Alt with an arrow key to move it.`}
+							title={groupByLocation
+								? 'Switch off "Group by location" to reorder scenes'
+								: 'Drag to reorder, or press Alt with an arrow key'}
+						>
+							<SceneFrame meta={card.meta} />
+							<span class="card-number">{card.sceneNumber}</span>
+							{#if !groupByLocation}<span class="card-grip"><Icon name="grip" /></span>{/if}
+						</div>
+						<div class="card-actions">
 							<button
-								class="card-heading"
 								type="button"
-								onclick={() => beginHeadingEdit(card.sceneNumber, card.heading)}
-								title="Click to rename">{headingUpper || 'Untitled scene'}</button
+								onclick={() => duplicateScene(card.sceneOrder)}
+								aria-label="Duplicate scene {card.sceneNumber}"
+								title="Duplicate scene"><Icon name="copy" size={14} /></button
 							>
-						{/if}
+							<button
+								type="button"
+								class="danger"
+								onclick={() => deleteScene(card.sceneNumber, card.sceneOrder)}
+								aria-label="Delete scene {card.sceneNumber}"
+								title="Delete scene"><Icon name="trash" size={14} /></button
+							>
+						</div>
 
-						{#if card.characters.length > 0}
-							<p class="card-cast">
-								<span class="cast-mark" aria-hidden="true">w/</span>
-								{card.characters.join(' · ')}
-							</p>
-						{/if}
+						<div class="card-body">
+							{#if editingHeadingFor === ordinal}
+								<!-- svelte-ignore a11y_autofocus -->
+								<input
+									class="card-heading-input"
+									bind:value={headingDraft}
+									onblur={() => commitHeadingEdit(ordinal)}
+									onkeydown={(e) => handleHeadingKeydown(e, ordinal)}
+									placeholder="INT. LOCATION - TIME"
+									aria-label="Scene heading"
+									autofocus
+								/>
+							{:else}
+								<button
+									class="card-heading"
+									type="button"
+									onclick={() => beginHeadingEdit(ordinal, card.heading)}
+									title="{card.heading.toUpperCase() || 'Untitled scene'} (click to rename)"
+								>
+									<span class="card-place">{card.meta.place.toUpperCase() || 'Untitled scene'}</span
+									>
+									<span class="card-when">
+										<span>{describeScene(card.meta) || 'No setting or time yet'}</span>
+										<span>{describeScenePages(card.pages)}</span>
+									</span>
+								</button>
+							{/if}
 
-						<div class="card-editable">
 							<textarea
-								class="card-textarea"
-								placeholder="What happens in this scene…"
+								class="card-text"
+								rows="2"
+								placeholder="What happens here?"
 								aria-label="Scene description"
 								value={card.description}
+								use:autoGrow={card.description}
 								oninput={(e) =>
 									updateDescription(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
-								onkeydown={handleKeydown}></textarea>
+								onkeydown={typeMalayalam}></textarea>
 
-							<details class="production-disclosure" open={hasProduction}>
-								<summary class="production-summary">
-									<span class="prod-toggle" aria-hidden="true"></span>
-									<span class="production-label">Production</span>
-									{#if hasProduction}
-										<span class="production-hint">
-											{#if card.locationGroup.trim()}<span>{card.locationGroup}</span>{/if}
-											{#if card.scheduledDate.trim()}<span>· {card.scheduledDate}</span>{/if}
-											{#if card.extraCharacters.trim()}<span>· extras</span>{/if}
-										</span>
-									{:else}
-										<span class="production-hint muted"
-											>cast extras · location group · shoot date</span
-										>
-									{/if}
-								</summary>
-								<div class="production-body">
-									<div class="prod-field">
-										<label class="prod-label" for="extras-{card.sceneNumber}">Cast extras</label>
+							{#if card.characters.length > 0}
+								<ul class="card-cast" aria-label="Characters">
+									{#each card.characters as name (name)}<li>{name}</li>{/each}
+								</ul>
+							{/if}
+
+							{#if detailsOpen}
+								<div class="details">
+									<label class="field">
+										<span><Icon name="note" size={14} />Notes for the shoot</span>
+										<textarea
+											class="field-input"
+											rows="2"
+											placeholder="Props, sound, light"
+											aria-label="Scene notes"
+											value={card.shootNotes}
+											use:autoGrow={card.shootNotes}
+											oninput={(e) =>
+												updateShootNotes(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
+											onkeydown={typeMalayalam}></textarea>
+									</label>
+									<label class="field">
+										<span><Icon name="people" size={14} />Extras</span>
 										<input
-											id="extras-{card.sceneNumber}"
-											class="prod-input"
+											class="field-input"
 											type="text"
-											placeholder="e.g. Extras, Guard"
+											placeholder="Guard, passengers"
 											value={card.extraCharacters}
 											oninput={(e) =>
 												updateExtraCharacters(
 													card.sceneOrder,
 													(e.target as HTMLInputElement).value
 												)}
-											onkeydown={handleKeydown}
+											onkeydown={typeMalayalam}
 										/>
-									</div>
-									<div class="prod-row">
-										<div class="prod-field">
-											<label class="prod-label" for="locgroup-{card.sceneNumber}"
-												>Location group</label
-											>
+									</label>
+									<div class="field-pair">
+										<label class="field">
+											<span><Icon name="pin" size={14} />Location group</span>
 											<input
-												id="locgroup-{card.sceneNumber}"
-												class="prod-input"
+												class="field-input"
 												type="text"
-												placeholder="e.g. Main House"
+												placeholder="Main house"
 												value={card.locationGroup}
 												oninput={(e) =>
 													updateLocationGroup(
 														card.sceneOrder,
 														(e.target as HTMLInputElement).value
 													)}
-												onkeydown={handleKeydown}
+												onkeydown={typeMalayalam}
 											/>
-										</div>
-										<div class="prod-field">
-											<span class="prod-label">Shoot date</span>
+										</label>
+										<div class="field">
+											<span><Icon name="calendar" size={14} />Shoot date</span>
 											<DatePicker
 												value={card.scheduledDate}
 												onChange={(v: string) => updateScheduledDate(card.sceneOrder, v)}
@@ -1178,50 +1026,55 @@
 										</div>
 									</div>
 								</div>
-							</details>
+							{/if}
 
-							<textarea
-								class="card-textarea card-notes"
-								placeholder="Notes for the floor…"
-								aria-label="Scene notes"
-								value={card.shootNotes}
-								oninput={(e) =>
-									updateShootNotes(card.sceneOrder, (e.target as HTMLTextAreaElement).value)}
-								onkeydown={handleKeydown}></textarea>
+							<footer class="card-footer">
+								<button
+									type="button"
+									class="plan"
+									aria-expanded={detailsOpen}
+									title={detailsOpen ? 'Close notes and shoot plan' : 'Edit notes and shoot plan'}
+									onclick={() => (openDetails[card.key] = !detailsOpen)}
+								>
+									{#if detailsOpen}
+										<Icon name="check" size={14} />Done
+									{:else if hasPlan}
+										{#if card.scheduledDate.trim()}
+											<span><Icon name="calendar" size={14} />{shortDate(card.scheduledDate)}</span>
+										{/if}
+										{#if card.locationGroup.trim()}
+											<span><Icon name="pin" size={14} />{card.locationGroup}</span>
+										{/if}
+										{#if card.extraCharacters.trim()}
+											<span title={card.extraCharacters}
+												><Icon name="people" size={14} />Extras</span
+											>
+										{/if}
+										{#if card.shootNotes.trim()}
+											<span title={card.shootNotes}><Icon name="note" size={14} />Notes</span>
+										{/if}
+									{:else}
+										<Icon name="plus" size={14} />Notes and shoot plan
+									{/if}
+								</button>
+							</footer>
 						</div>
-
-						<footer class="card-footer">
-							<span class="page-estimate">{card.pageEstimate}</span>
-						</footer>
-					</div>
+					</article>
 				</div>
 			{/each}
 
-			<!-- Add Scene card -->
-			<button class="card add-scene-card" onclick={addScene}>
-				<svg
-					width="24"
-					height="24"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<line x1="12" y1="5" x2="12" y2="19"></line>
-					<line x1="5" y1="12" x2="19" y2="12"></line>
-				</svg>
-				<span>Add Scene</span>
+			<button class="add-scene" type="button" onclick={addScene}>
+				<ElementIcon type="scene_heading" size={sceneCompact ? 18 : 36} />
+				<span>Add a scene</span>
 			</button>
 		</div>
 
-		<!-- Floating drag preview. A fixed-position container that follows the
-       cursor while a card is being dragged. Children are injected via DOM
-       cloneNode so the ghost exactly matches the source card. -->
+		<!-- The picture that follows the pointer while a card is dragged. It is a
+		     copy of the card, put here by startDrag. -->
 		<div
 			class="drag-ghost"
 			class:visible={ghostVisible}
+			class:compact={sceneCompact}
 			bind:this={ghostEl}
 			style="width: {ghostW}px; height: {ghostH}px; transform: translate({ghostX}px, {ghostY}px);"
 			aria-hidden="true"
@@ -1234,896 +1087,530 @@
 		width: 100%;
 		height: 100%;
 		overflow-y: auto;
-		background-color: var(--surface-base);
-		background-size: 360px 360px;
-		background-attachment: local;
-		padding: 24px;
+		background: var(--surface-base);
+		padding: 40px clamp(24px, 4vw, 56px) 80px;
 	}
 
-	/* ─── Hero header (#150) ───
-     The big "EPISODES" or "SCENES" title makes the current view level
-     impossible to miss. Subtitle gives context (series name or active
-     episode). The right-side cluster carries the level switcher,
-     count, and per-level toggles. */
+	/* ─── Heading ─── */
 	.cards-hero {
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: end;
-		gap: 32px;
-		margin-bottom: 12px;
-		padding: 4px 4px 22px;
-		font-family: var(--ui-font);
-	}
-
-	.hero-left {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 24px;
+		margin-bottom: 36px;
+	}
+	.hero-row {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 16px 32px;
+	}
+	.hero-text {
 		min-width: 0;
 	}
-
-	.hero-eyebrow {
-		margin-bottom: 8px;
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		height: 14px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
+	.hero-text .display-title {
+		font-size: 34px;
+		overflow-wrap: anywhere;
 	}
-
-	.eyebrow-context {
-		flex-shrink: 0;
+	.hero-facts {
+		margin-top: 4px;
+		font-size: 14px;
 		color: var(--text-secondary);
 	}
-
 	.hero-back {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		padding: 2px 6px 2px 4px;
-		margin-left: -4px;
+		gap: 4px;
+		margin: 0 0 8px -6px;
+		padding: 4px 8px 4px 4px;
 		border: none;
-		background: transparent;
-		color: var(--text-muted);
-		font: inherit;
-		text-transform: inherit;
 		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--accent);
+		font: 600 13px var(--ui-font);
 		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
 	}
-
 	.hero-back:hover {
-		background: var(--surface-hover);
-		color: var(--accent);
+		background: var(--accent-muted);
 	}
-
-	.hero-subtitle {
-		margin: 0;
-		display: inline-flex;
-		align-items: baseline;
-		gap: 8px;
-		font-family: var(--ui-font);
-		font-size: 14px;
-		line-height: 1.3;
-		color: var(--text-secondary);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		max-width: 60vw;
-	}
-
-	.subtitle-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-
-	.subtitle-meta {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.subtitle-meta strong {
-		color: var(--text-secondary);
-		font-weight: 600;
-	}
-
-	.meta-sep {
-		color: var(--border-medium);
-	}
-
-	/* Right column — stacked: big stat over toolbar. */
-	.hero-right {
+	.hero-tools {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
+		flex-wrap: wrap;
 		gap: 10px;
-		flex-shrink: 0;
 	}
-
-	.hero-stat {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 8px;
-		font-family: var(--ui-font);
-	}
-
-	.stat-value {
-		font-size: 22px;
-		font-weight: 700;
-		line-height: 1;
-		color: var(--text-primary);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.stat-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-secondary);
-	}
-
-	.hero-toolbar {
+	.tool,
+	.segmented button {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		padding: 4px 0 0;
-	}
-
-	.toolbar-toggle {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		height: 26px;
-		padding: 0 11px 0 9px;
-		border: 1px solid var(--border-subtle);
-		border-radius: 13px;
-		background: transparent;
+		height: 30px;
+		padding: 0 12px;
+		border: none;
+		border-radius: var(--radius);
+		background: none;
 		color: var(--text-secondary);
-		user-select: none;
+		font: 500 13px var(--ui-font);
 		cursor: pointer;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 600;
 		transition:
-			color var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			background var(--motion-fast, 100ms) ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
-
-	.toolbar-toggle:hover {
+	.tool:hover,
+	.segmented button:hover {
 		color: var(--text-primary);
-		border-color: var(--border-medium);
 	}
-
-	.toolbar-toggle.on {
+	.tool:hover {
+		background: var(--surface-hover);
+	}
+	.tool.on {
+		background: var(--accent-muted);
 		color: var(--accent);
-		border-color: transparent;
-		background: var(--accent-muted);
+	}
+	.segmented {
+		display: flex;
+		gap: 2px;
+		padding: 2px;
+		border-radius: 10px;
+		background: var(--surface-hover);
+	}
+	.segmented button {
+		height: 26px;
+	}
+	.segmented button.on {
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: 0 1px 3px var(--shadow-soft);
 	}
 
-	.toolbar-toggle.on:hover {
-		background: var(--accent-muted);
-		filter: brightness(1.1);
-	}
-
-	/* Visually-hide the native checkbox but keep it in flow for keyboard
-     + screen-reader access. The label as a whole is the click target. */
-	.toolbar-toggle input[type='checkbox'] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: 0;
-		padding: 0;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		border: 0;
-	}
-
-	/* Leading mark — hollow ring at rest, filled accent dot when on.
-     Tiny enough to read as a typographic mark, not a checkbox. */
-	.toggle-mark {
-		flex-shrink: 0;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		border: 1.5px solid var(--text-muted);
-		background: transparent;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			box-shadow var(--motion-fast, 100ms) ease;
-	}
-
-	.toolbar-toggle:hover .toggle-mark {
-		border-color: var(--text-secondary);
-	}
-
-	.toolbar-toggle.on .toggle-mark {
-		background: var(--accent);
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 2px var(--surface-base, var(--accent-muted));
-	}
-
-	/* Keyboard focus — visible ring on the whole pill since the input
-     itself is hidden. */
-	.toolbar-toggle:focus-within {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
-	.toggle-text {
-		line-height: 1;
-	}
-
-	/* Episode-cards pane just provides the same scrollable container as the
-     scene grid; the inner EpisodeCardsView owns its own grid layout. */
-	.episodes-pane {
-		flex: 1;
-		min-height: 0;
-	}
-
+	/* ─── Grid ─── */
 	.cards-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-		grid-auto-rows: minmax(280px, auto);
-		gap: 16px;
-		align-items: stretch;
+		grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+		gap: 28px 24px;
+		align-items: start;
+	}
+	.cell {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.cell.starts-group {
+		grid-column-start: 1;
+	}
+	.group-name {
+		min-height: 26px;
+		margin-bottom: 10px;
+		font-family: var(--display-font);
+		font-size: 19px;
+		font-weight: 700;
+		line-height: 26px;
+		color: var(--text-primary);
 	}
 
-	/* Compact mode (#159) — one card per row, single horizontal stripe.
-     Hides the editable body (only the header strip + a thin meta row
-     remain) so a long episode fits in one viewport for at-a-glance
-     review. The whole row stays clickable to drill back into the
-     full card by toggling Compact off. */
-	.cards-grid.compact {
-		grid-template-columns: 1fr;
-		grid-auto-rows: auto;
+	/* ─── One scene ───
+	   No transform on hover: a transform would trap the date picker, which is
+	   placed against the window. */
+	.scene-card {
+		position: relative;
+		min-height: 330px;
+		display: flex;
+		flex-direction: column;
+		border-radius: 14px;
+		background: var(--surface-float);
+		box-shadow: 0 1px 2px var(--shadow-soft);
+		transition:
+			box-shadow var(--motion-slow) ease,
+			opacity var(--motion-base) ease;
+	}
+	.scene-card:hover {
+		box-shadow: 0 10px 28px var(--shadow-medium);
+	}
+	.scene-card:focus-within {
+		box-shadow:
+			0 0 0 2px var(--accent-muted),
+			0 10px 28px var(--shadow-medium);
+	}
+	.scene-card.dragging {
+		opacity: 0.3;
+	}
+	.scene-card.drop-target,
+	.scene-card.spotlight {
+		box-shadow: 0 0 0 3px var(--accent);
+	}
+	.card-frame {
+		position: relative;
+		/* The shape of the drawing, so a wide card never cuts off the moon */
+		aspect-ratio: 8 / 3;
+		overflow: hidden;
+		border-radius: 14px 14px 0 0;
+		cursor: grab;
+		user-select: none;
+	}
+	.card-frame:active {
+		cursor: grabbing;
+	}
+	.card-frame.fixed {
+		cursor: default;
+	}
+	.card-frame:focus-visible {
+		outline-offset: -3px;
+	}
+	/* Shows that the picture is the handle */
+	.card-grip {
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		display: grid;
+		padding: 2px 8px;
+		border-radius: 8px;
+		background: var(--surface-float);
+		color: var(--text-secondary);
+		opacity: 0;
+		transform: translateX(-50%);
+		transition: opacity var(--motion-fast) ease;
+	}
+	.card-frame:hover .card-grip,
+	.card-frame:focus-visible .card-grip {
+		opacity: 1;
+	}
+	.compact .card-grip {
+		top: 14px;
+	}
+	.card-number {
+		position: absolute;
+		top: 8px;
+		left: 14px;
+		font-family: var(--display-font);
+		font-size: 24px;
+		font-weight: 700;
+		line-height: 1.2;
+		color: var(--frame-line);
+	}
+	.card-frame[data-light='night'] .card-number {
+		color: #ffffff;
+	}
+	/* A scene with nothing written yet waits quietly */
+	.skeleton .card-frame {
+		filter: saturate(0.5);
+		opacity: 0.8;
+	}
+	.skeleton:hover .card-frame,
+	.skeleton:focus-within .card-frame {
+		filter: none;
+		opacity: 1;
+	}
+
+	.card-actions {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		display: flex;
 		gap: 4px;
+		opacity: 0;
+		transition: opacity var(--motion-fast) ease;
+	}
+	.scene-card:hover .card-actions,
+	.card-actions:focus-within {
+		opacity: 1;
+	}
+	.card-actions button {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--surface-float);
+		color: var(--text-secondary);
+		box-shadow: 0 1px 4px var(--shadow-medium);
+		cursor: pointer;
+	}
+	.card-actions button:hover {
+		color: var(--accent);
+	}
+	.card-actions button.danger:hover {
+		color: var(--error);
 	}
 
-	.cards-grid.compact .card {
-		min-height: 0;
-		grid-template-columns: 48px 1fr;
+	.card-body {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		padding: 14px 18px 12px;
+	}
+	.card-heading {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 0 -8px 10px;
+		padding: 4px 8px;
+		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		text-align: left;
+		cursor: text;
+	}
+	.card-heading:hover {
+		background: var(--surface-elevated);
+	}
+	.card-place {
+		font-family: var(--display-font);
+		font-size: 17px;
+		font-weight: 700;
+		line-height: 1.35;
+		color: var(--text-primary);
+		overflow-wrap: anywhere;
+	}
+	.card-when {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		font: 400 13px var(--ui-font);
+		color: var(--text-muted);
+	}
+	.card-heading-input {
+		width: calc(100% + 16px);
+		margin: 0 -8px 10px;
+		padding: 12px 8px;
+		border: 1.5px solid var(--accent);
+		border-radius: var(--radius-sm);
+		outline: none;
+		background: var(--surface-elevated);
+		color: var(--text-primary);
+		font-family: var(--editor-font-en), var(--editor-font-ml), monospace;
+		font-size: 14px;
+		font-weight: 700;
+		text-transform: uppercase;
+	}
+	.card-text {
+		width: 100%;
+		min-height: 44px;
+		border: none;
+		outline: none;
+		resize: none;
+		overflow: hidden;
+		background: none;
+		color: var(--text-secondary);
+		font: 400 14px/1.55 var(--ui-font);
+	}
+	.card-text:focus {
+		color: var(--text-primary);
+	}
+	.card-cast {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 12px;
+		list-style: none;
+	}
+	.card-cast li {
+		padding: 2px 10px;
+		border-radius: 20px;
+		background: var(--accent-muted);
+		color: var(--text-secondary);
+		font-size: 12px;
+		line-height: 1.6;
 	}
 
-	.cards-grid.compact .card-gutter {
-		padding: 8px 0;
+	.details {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		margin-top: 16px;
+		padding: 14px;
+		border-radius: 10px;
+		background: var(--surface-elevated);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+	}
+	.field > span {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+	.field-pair {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.field-input {
+		width: 100%;
+		min-height: 32px;
+		padding: 6px 10px;
+		border: 1px solid var(--border-medium);
+		border-radius: var(--radius-sm);
+		outline: none;
+		resize: none;
+		overflow: hidden;
+		background: var(--surface-float);
+		color: var(--text-primary);
+		font: 400 13px/1.45 var(--ui-font);
+	}
+	.field-input:focus {
+		border-color: var(--accent);
 	}
 
-	.cards-grid.compact .gutter-number {
-		font-size: 18px;
+	.card-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-top: auto;
+		padding-top: 14px;
+	}
+	.plan {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		min-width: 0;
+		margin-left: -8px;
+		padding: 4px 8px;
+		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--text-secondary);
+		font: 400 12px var(--ui-font);
+		text-align: left;
+		cursor: pointer;
+	}
+	.plan span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+	.plan:hover {
+		background: var(--accent-muted);
+		color: var(--accent);
+	}
+	.skeleton .plan {
+		color: var(--text-muted);
 	}
 
-	.cards-grid.compact .card-body {
-		padding: 8px 14px;
+	.add-scene {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		min-height: 330px;
+		border: 2px dashed var(--border-medium);
+		border-radius: 14px;
+		background: none;
+		color: var(--text-muted);
+		font: 600 14px var(--ui-font);
+		cursor: pointer;
+		transition:
+			color var(--motion-base) ease,
+			border-color var(--motion-base) ease;
+	}
+	.add-scene:hover {
+		border-color: var(--accent);
+		color: var(--accent);
 	}
 
-	.cards-grid.compact .card-cast,
-	.cards-grid.compact .card-editable {
+	/* ─── Compact: one line for each scene ─── */
+	.compact.cards-grid {
+		grid-template-columns: 1fr;
+		gap: 6px;
+	}
+	.compact .group-name {
+		margin: 14px 0 8px;
+	}
+	.compact .cell:not(.starts-group) .group-name {
 		display: none;
 	}
-
-	.cards-grid.compact .card-heading {
-		margin-bottom: 0;
-	}
-
-	.cards-grid.compact .card-footer {
-		padding: 0;
-		margin-top: 4px;
-		border-top: none;
-	}
-
-	.cards-grid.compact .add-scene-card {
-		min-height: 44px;
+	.compact :global(.scene-card) {
+		min-height: 0;
 		flex-direction: row;
-		gap: 8px;
-		padding: 8px 14px;
+		align-items: center;
+		border-radius: 10px;
 	}
-
-	.card {
-		position: relative;
-		display: grid;
-		grid-template-columns: 56px 1fr;
-		align-items: stretch;
-		background: var(--surface-elevated);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
+	.compact :global(.card-frame) {
+		flex: 0 0 132px;
+		aspect-ratio: auto;
+		height: 50px;
+		border-radius: 10px 0 0 10px;
+	}
+	.compact :global(.card-number) {
+		top: 10px;
+		font-size: 20px;
+	}
+	.compact :global(.card-body) {
+		flex-direction: row;
+		align-items: center;
+		gap: 16px;
+		min-width: 0;
+		padding: 0 16px;
+	}
+	.compact :global(.card-heading) {
+		flex: 1;
+		flex-direction: row;
+		align-items: baseline;
+		gap: 12px;
+		min-width: 0;
+		margin: 0;
+	}
+	.compact :global(.card-heading-input) {
+		flex: 1;
+		margin: 0;
+		padding: 6px 8px;
+	}
+	.compact :global(.card-place) {
+		font-size: 16px;
 		overflow: hidden;
-		min-height: 240px;
-		transition:
-			opacity 160ms ease,
-			border-color 160ms ease,
-			box-shadow 200ms ease,
-			transform 200ms ease;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-
-	/* Hover lift via shadow only — NOT transform. A transform property
-     creates a stacking context, which traps `position: fixed`
-     descendants (the DatePicker popover uses fixed positioning to
-     escape the card's overflow:hidden). With a transform here, the
-     popover would compute viewport coords but render relative to the
-     card — invisibly off-screen — even though the click + Enter still
-     selected a date. */
-	.card:hover {
-		border-color: var(--border-medium);
-		box-shadow: 0 6px 18px var(--shadow-soft);
+	.compact :global(.card-when) {
+		flex: 1 0 auto;
 	}
-
-	.card.dragging {
-		opacity: 0.25;
-		/* Mask the interior so the empty slot hints where the card came from
-       without competing visually with the floating ghost. */
-		filter: grayscale(0.4);
+	.compact :global(.card-text),
+	.compact :global(.card-cast),
+	.compact :global(.details),
+	.compact :global(.plan) {
+		display: none;
 	}
-
-	/* Skeleton cards (#162) — no authored content yet. The gutter
-     number stays full-strength (the writer needs to see which slot
-     they're filling); the rest dims to a dashed-border placeholder
-     state so a scan of the grid distinguishes outlined from still-
-     untouched scenes. Adding any field flips the card back. */
-	.card.skeleton {
-		background: transparent;
-		border-style: dashed;
-		border-color: var(--border-medium);
+	.compact :global(.card-footer) {
+		display: none;
+	}
+	.compact :global(.card-actions) {
+		position: static;
+		order: 2;
+		padding-right: 12px;
+	}
+	.compact :global(.card-actions button) {
 		box-shadow: none;
 	}
-
-	.card.skeleton:hover {
-		box-shadow: 0 4px 14px var(--shadow-soft);
+	.compact .add-scene {
+		flex-direction: row;
+		min-height: 50px;
+		border-radius: 10px;
 	}
 
-	.card.skeleton .card-textarea {
-		background: transparent;
-	}
-
-	.card.skeleton .card-textarea::placeholder {
-		font-style: italic;
-	}
-
-	.card.drop-target {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
-		transform: scale(0.985);
-	}
-
-	/* The floating ghost: a fixed-position overlay positioned at the cursor.
-     Hidden by default so its DOM stays in the tree for bind:this to work. */
 	.drag-ghost {
 		position: fixed;
 		top: 0;
 		left: 0;
-		pointer-events: none;
 		z-index: 1000;
-		display: none;
-		border-radius: var(--radius);
-		overflow: hidden;
-		box-shadow: 0 16px 32px var(--shadow-heavy);
-		opacity: 0.96;
-		/* Slight tilt gives the card a physical "picked up" feel. Keep the
-       transform composable with the JS-driven translate by applying the
-       rotation here via a nested wrapper — the outer translate lives on the
-       style attribute so JS updates override cleanly. */
-		will-change: transform;
-	}
-
-	.drag-ghost.visible {
-		display: block;
-	}
-
-	/* Nested card inside the ghost inherits the card look verbatim (it's a
-     clone), but we disable any hover opacity changes from the delete button. */
-	.drag-ghost :global(.card-delete) {
-		opacity: 0 !important;
-	}
-
-	.card-gutter {
-		position: relative;
-		display: flex;
-		align-items: flex-start;
-		justify-content: center;
-		padding: 18px 0 12px;
-		border: none;
-		background: transparent;
-		cursor: grab;
-		user-select: none;
-		transition: background 160ms ease;
-	}
-
-	.card-gutter::after {
-		content: '';
-		position: absolute;
-		top: 14px;
-		bottom: 14px;
-		right: 0;
-		width: 1px;
-		background: var(--border-subtle);
+		opacity: 0;
 		pointer-events: none;
 	}
-
-	.card-gutter:active {
-		cursor: grabbing;
-	}
-
-	.card:hover .card-gutter {
-		background: linear-gradient(180deg, var(--surface-base) 0%, transparent 100%);
-	}
-
-	.card-gutter.disabled {
-		cursor: default;
-	}
-
-	.card-gutter.disabled .gutter-number {
-		opacity: 0.55;
-	}
-
-	.gutter-number {
-		font-family: var(--ui-font);
-		font-size: 26px;
-		font-weight: 700;
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
-		color: var(--text-secondary);
-		transition: color 160ms ease;
-	}
-
-	.card[data-time='DAY'] .gutter-number,
-	.card[data-time='MORNING'] .gutter-number,
-	.card[data-time='AFTERNOON'] .gutter-number,
-	.card[data-time='DAWN'] .gutter-number {
-		color: var(--scene-day);
-	}
-
-	.card[data-time='NIGHT'] .gutter-number,
-	.card[data-time='DUSK'] .gutter-number,
-	.card[data-time='EVENING'] .gutter-number {
-		color: var(--scene-night);
-	}
-
-	.card.skeleton .gutter-number {
-		color: var(--text-muted);
-	}
-
-	/* Body — every right-side region of the card. */
-	.card-body {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		padding: 14px 18px 0;
-	}
-
-	.card-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 4px;
-	}
-
-	.card-eyebrow {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-		flex: 1;
-		min-width: 0;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		line-height: 1.2;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.eb-setting {
-		color: var(--text-secondary);
-	}
-
-	.eb-time {
-		color: var(--text-muted);
-	}
-
-	.card[data-time='DAY'] .eb-time,
-	.card[data-time='MORNING'] .eb-time,
-	.card[data-time='AFTERNOON'] .eb-time,
-	.card[data-time='DAWN'] .eb-time {
-		color: var(--scene-day);
-	}
-
-	.card[data-time='NIGHT'] .eb-time,
-	.card[data-time='DUSK'] .eb-time,
-	.card[data-time='EVENING'] .eb-time {
-		color: var(--scene-night);
-	}
-
-	.eb-sep {
-		color: var(--border-medium);
-		font-weight: 400;
-	}
-
-	.eb-empty {
-		font-weight: 500;
-		text-transform: none;
-		color: var(--text-secondary);
-	}
-
-	/* Slug — the scene heading. Courier, bold, set larger than before
-     so it carries the card's identity. Click-to-rename keeps a
-     hover-reveal of a soft surface as the editable affordance. */
-	.card-heading {
-		display: block;
-		width: calc(100% + 8px);
-		margin: 0 -4px 8px;
-		padding: 4px 4px;
-		background: transparent;
-		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 13px;
-		font-weight: 700;
-		line-height: 1.3;
-		letter-spacing: 0.02em;
-		color: var(--text-primary);
-		text-align: left;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		cursor: text;
-		transition: background 120ms ease;
-	}
-
-	.card-heading:hover {
-		background: var(--surface-hover);
-	}
-
-	.card.skeleton .card-heading {
-		color: var(--text-muted);
-		font-style: italic;
-		font-weight: 500;
-	}
-
-	.card-heading-input {
-		display: block;
-		width: calc(100% + 8px);
-		margin: 0 -4px 8px;
-		padding: 4px;
-		background: var(--surface-base);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius-sm);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 13px;
-		font-weight: 700;
-		letter-spacing: 0.02em;
-		color: var(--text-primary);
-		text-transform: uppercase;
-		outline: none;
-	}
-
-	.card-cast {
-		margin: 0 0 10px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		line-height: 1.4;
-		color: var(--text-secondary);
-	}
-
-	.cast-mark {
-		display: inline-block;
-		margin-right: 4px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-secondary);
-	}
-
-	.card-actions-cluster {
-		display: inline-flex;
-		align-items: center;
-		gap: 1px;
-		flex-shrink: 0;
-		margin: -4px -6px 0 0;
-		opacity: 0;
-		transition: opacity 160ms ease;
-	}
-
-	.card:hover .card-actions-cluster,
-	.card-actions-cluster:focus-within {
+	.drag-ghost.visible {
 		opacity: 1;
 	}
-
-	.card-delete {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		padding: 0;
-		border: none;
-		background: transparent;
-		color: var(--text-muted);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		flex-shrink: 0;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
+	.drag-ghost :global(.scene-card) {
+		box-shadow: 0 20px 48px var(--shadow-heavy);
+		rotate: 1.5deg;
 	}
-
-	.card-delete:hover {
-		background: var(--accent-muted);
-		color: var(--accent);
-	}
-
-	.card-delete:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
-	}
-
-	.card-footer {
-		margin-top: auto;
-		padding: 8px 0 12px;
-		border-top: 1px solid var(--border-subtle);
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.page-estimate {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 600;
-		color: var(--text-secondary);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.card-editable {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		padding-bottom: 10px;
-	}
-
-	.production-disclosure {
-		margin: 6px 0 10px;
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.production-disclosure[open] {
-		border-bottom: 1px solid var(--border-subtle);
-		padding-bottom: 8px;
-	}
-
-	.production-summary {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		padding: 8px 0 6px;
-		cursor: pointer;
-		list-style: none;
-		user-select: none;
-	}
-
-	.production-summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.prod-toggle {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 12px;
-		height: 12px;
-		flex-shrink: 0;
-		font-family: var(--ui-font);
-		font-size: 12px;
-		font-weight: 700;
-		line-height: 1;
-		color: var(--text-muted);
-		transform: translateY(-1px);
-	}
-
-	.prod-toggle::before {
-		content: '+';
-	}
-
-	.production-disclosure[open] .prod-toggle::before {
-		content: '−';
-	}
-
-	.production-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-secondary);
-		flex-shrink: 0;
-	}
-
-	.production-hint {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-		flex: 1;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		color: var(--text-secondary);
-	}
-
-	.production-hint.muted {
-		color: var(--text-muted);
-	}
-
-	.production-hint span + span {
-		margin-left: 4px;
-	}
-
-	.production-body {
-		padding: 6px 0 4px;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.prod-field {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-	}
-
-	.prod-row {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 8px;
-		align-items: stretch;
-	}
-
-	.prod-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.prod-input {
-		width: 100%;
-		height: 32px;
-		padding: 0 9px;
-		font-size: 12px;
-		line-height: 1.3;
-		color: var(--text-primary);
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		font-family: var(--editor-font-en), var(--editor-font-ml), var(--ui-font);
-		box-sizing: border-box;
-		transition:
-			border-color 120ms ease,
-			background 120ms ease;
-	}
-
-	.prod-input:hover {
-		border-color: var(--border-medium);
-	}
-
-	.prod-input:focus {
-		outline: none;
-		border-color: var(--accent);
-		background: var(--surface-float);
-	}
-
-	.prod-input::placeholder {
-		color: var(--text-secondary);
-		opacity: 0.65;
-	}
-
-	.card-textarea {
-		width: 100%;
-		padding: 6px 0;
-		font-size: 12px;
-		line-height: 1.55;
-		color: var(--text-primary);
-		background: transparent;
-		border: none;
-		border-bottom: 1px solid transparent;
-		border-radius: 0;
-		font-family: var(--editor-font-en), var(--editor-font-ml), var(--ui-font);
-		resize: none;
-		box-sizing: border-box;
-		transition:
-			border-color 160ms ease,
-			background 160ms ease;
-		flex: 1;
-		min-height: 56px;
-		overflow: auto;
-		scrollbar-width: thin;
-		scrollbar-color: var(--border-medium) transparent;
-	}
-
-	.card-textarea::-webkit-scrollbar {
-		width: 4px;
-	}
-
-	.card-textarea::-webkit-scrollbar-track {
-		background: transparent;
-	}
-
-	.card-textarea::-webkit-scrollbar-thumb {
-		background: transparent;
-		border-radius: 2px;
-	}
-
-	.card-textarea:hover::-webkit-scrollbar-thumb,
-	.card-textarea:focus::-webkit-scrollbar-thumb {
-		background: var(--border-medium);
-	}
-
-	.card-textarea.card-notes {
-		flex: 0 0 auto;
-		min-height: 36px;
-		color: var(--text-secondary);
-		font-size: 12px;
-	}
-
-	.card-textarea:hover {
-		border-bottom-color: var(--border-subtle);
-	}
-
-	.card-textarea:focus {
-		outline: none;
-		background: var(--surface-base);
-		border-bottom-color: var(--accent);
-		padding: 6px 8px;
-		margin: 0 -8px;
-		width: calc(100% + 16px);
-		border-radius: 4px 4px 0 0;
-	}
-
-	.card-textarea::placeholder {
-		color: var(--text-secondary);
-		opacity: 0.7;
-	}
-
-	/* ─── Add Scene placeholder ─── */
-	.add-scene-card {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		min-height: 240px;
-		border: 1px dashed var(--border-medium);
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 13px;
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			border-color 200ms ease,
-			color 200ms ease,
-			background 200ms ease;
-	}
-
-	.add-scene-card:hover {
-		border-color: var(--accent);
-		border-style: solid;
-		color: var(--accent);
-		background: var(--accent-muted);
+	.drag-ghost :global(.card-actions) {
+		opacity: 0;
 	}
 </style>

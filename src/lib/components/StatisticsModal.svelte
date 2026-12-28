@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { parseSceneMetas, type SceneLight, type SceneMeta } from '$lib/sceneMeta';
+	import { describeScenePages, nodeText, pagesForNode, toEighths } from '$lib/screenplayLength';
+	import Icon, { type IconName } from './Icon.svelte';
+	import SceneFrame from './illustrations/SceneFrame.svelte';
 	import Spot from './illustrations/Spot.svelte';
 	import { untrack } from 'svelte';
 	import { save } from '@tauri-apps/plugin-dialog';
@@ -6,11 +10,13 @@
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
 
-	let { open = $bindable(false) }: { open: boolean } = $props();
+	let { open = $bindable(false), onWrite }: { open: boolean; onWrite?: () => void } = $props();
 
 	interface CharacterStat {
 		name: string;
 		scenes: number;
+		/** Where the character speaks, as places in the script from 0 */
+		inScenes: Set<number>;
 		dialogueBlocks: number;
 		percentage: number;
 	}
@@ -19,16 +25,16 @@
 	interface LocationStat {
 		name: string;
 		scenes: number;
-		/** "Interior", "Exterior", or "Both" — derived from the headings that
-		 *  used this location string. */
-		setting: 'Interior' | 'Exterior' | 'Both';
+		/** From the headings that used this place */
+		setting: 'Interior' | 'Exterior' | 'Both' | 'Not set';
+		/** The first scene there, for the drawing */
+		meta: SceneMeta;
 	}
 
 	/** One row in the Schedule report — listed in document order so the
 	 *  writer can plan a sequence (or sort by location to group shoots).
 	 *  `locationGroup` and `scheduledDate` come from the SceneCard (#124).
-	 *  `eighths` mirrors the PDF shoot list math: 1 page ≈ 8 eighths ≈
-	 *  3000 chars, so ~375 chars per eighth. */
+	 *  `eighths` is the same as in the PDF shoot list. */
 	interface ScheduleEntry {
 		sceneNumber: number;
 		setting: string;
@@ -38,6 +44,10 @@
 		locationGroup: string;
 		scheduledDate: string;
 		eighths: number;
+		/** The scene's place in the script, from 1 */
+		order: number;
+		pages: number;
+		light: SceneLight;
 	}
 
 	interface Stats {
@@ -185,9 +195,9 @@
 	/** The heading above the right-hand pane. */
 	let activeTabLabel = $derived(
 		{
-			overview: 'The script at a glance',
-			characters: 'Characters by dialogue',
-			locations: 'Locations',
+			overview: 'Your script at a glance',
+			characters: 'Who speaks',
+			locations: 'Places in the story',
 			schedule: 'Shoot schedule',
 			episodes: 'Episodes side by side'
 		}[activeTab]
@@ -208,16 +218,6 @@
 				stats = computeStats();
 				episodeStats = computeEpisodeStats();
 			});
-			// Reset sorts on open so the writer always sees the default
-			// ordering first — sort choices are session-only (#135).
-			charSortKey = null;
-			charSortDir = 'asc';
-			locSortKey = null;
-			locSortDir = 'asc';
-			schedSortKey = null;
-			schedSortDir = 'asc';
-			epSortKey = null;
-			epSortDir = 'asc';
 		}
 	});
 
@@ -309,7 +309,7 @@
 	function formatDayTotal(eighths: number): string {
 		if (eighths === 0) return '';
 		const pages = (eighths / 8).toFixed(1);
-		return `${eighths} eighth${eighths === 1 ? '' : 's'} · ~${pages} pages`;
+		return `${pages} pages (${eighths}/8)`;
 	}
 
 	// ─── CSV export (#137) ──────────────────────────────────────────────
@@ -483,34 +483,9 @@
 		episodeStats = computeEpisodeStats();
 	}
 
-	/** Pull location and time-of-day out of a scene heading. Mirrors the
-	 *  parser used by SceneCardsView so the two views agree on what counts
-	 *  as "the location" versus "the time" for each scene. */
-	function parseHeading(heading: string): { setting: string; location: string; time: string } {
-		const trimmed = heading.trim();
-		let setting = '';
-		let rest = trimmed;
-		const upper = trimmed.toUpperCase();
-		if (upper.startsWith('INT./EXT.') || upper.startsWith('INT/EXT')) {
-			setting = 'INT./EXT.';
-			rest = trimmed.replace(/^(INT\.?\/EXT\.?|I\/E)\s*/i, '');
-		} else if (upper.startsWith('INT.') || upper.startsWith('INT ')) {
-			setting = 'INT.';
-			rest = trimmed.replace(/^INT\.?\s*/i, '');
-		} else if (upper.startsWith('EXT.') || upper.startsWith('EXT ')) {
-			setting = 'EXT.';
-			rest = trimmed.replace(/^EXT\.?\s*/i, '');
-		}
-		// Split on the rightmost dash (locations themselves can contain dashes).
-		const dashIdx = rest.lastIndexOf(' - ');
-		if (dashIdx > 0) {
-			return {
-				setting,
-				location: rest.slice(0, dashIdx).trim(),
-				time: rest.slice(dashIdx + 3).trim()
-			};
-		}
-		return { setting, location: rest, time: '' };
+	/** INT./EXT. as it is written in a script, for the schedule */
+	function settingOf(meta: SceneMeta): string {
+		return meta.setting ? { INT: 'INT.', EXT: 'EXT.', INT_EXT: 'INT./EXT.' }[meta.setting] : '';
 	}
 
 	/** Build the inputs (content + scene-cards) for the current scope.
@@ -629,7 +604,8 @@
 
 		const nodes = content.content;
 
-		let totalChars = 0;
+		let totalPages = 0;
+		const font = documentStore.currentFont;
 		let sceneCount = 0;
 		let wordCount = 0;
 		let dialogueLineCount = 0;
@@ -654,6 +630,7 @@
 			displayName: string;
 			scenes: number;
 			settings: Set<string>;
+			meta: SceneMeta;
 		}
 		const locationAccs = new Map<string, LocationAcc>();
 
@@ -661,9 +638,8 @@
 		// characterCount column. We can't reuse charScenes because that one
 		// is keyed by character.
 		const sceneCharacters = new Map<number, Set<string>>();
-		// Per-scene char-count, used to derive page-eighths for each scene
-		// (mirrors buildShootListData in ExportModal).
-		const sceneCharCount = new Map<number, number>();
+		// Length of each scene, as in buildShootListData in ExportModal
+		const scenePages = new Map<number, number>();
 		const schedule: ScheduleEntry[] = [];
 
 		// Pull SceneCard scheduling fields up-front so the per-scene loop
@@ -677,12 +653,19 @@
 			});
 		}
 
+		const metas = parseSceneMetas(nodes.filter((n) => n.type === 'scene_heading').map(nodeText));
+		// Number scenes as the script does. A whole series simply counts up.
+		const firstNumber =
+			isSeriesProject && statsScope === 'series'
+				? 1
+				: (documentStore.activeSettings?.scene_number_start ?? 1);
+
 		for (const node of nodes) {
 			const type = node.type;
 			const text = (node.content ?? []).map((c) => c.text ?? '').join('');
 
-			// Count total characters for page estimate
-			totalChars += text.length;
+			const pages = pagesForNode(node, font);
+			totalPages += pages;
 
 			// Count words — split on whitespace, filter empty
 			if (text.trim().length > 0) {
@@ -693,34 +676,19 @@
 				sceneCount++;
 				currentScene = sceneCount;
 
-				const upper = text.toUpperCase();
-
-				// INT/EXT counts
-				if (upper.startsWith('INT.') || upper.startsWith('INT ')) {
-					intCount++;
-				}
-				if (upper.startsWith('EXT.') || upper.startsWith('EXT ')) {
-					extCount++;
-				}
-				// INT./EXT. counts as both
-				if (upper.startsWith('INT./EXT.') || upper.startsWith('INT/EXT')) {
-					intCount++;
-					extCount++;
-				}
-
-				// Day/Night counts — look for time keywords anywhere in the heading
-				const dayPattern = /\b(DAY|DAWN|MORNING)\b/;
-				const nightPattern = /\b(NIGHT|DUSK|EVENING)\b/;
-				if (dayPattern.test(upper)) dayCount++;
-				if (nightPattern.test(upper)) nightCount++;
+				const meta = metas[sceneCount - 1];
+				if (meta.setting === 'INT' || meta.setting === 'INT_EXT') intCount++;
+				if (meta.setting === 'EXT' || meta.setting === 'INT_EXT') extCount++;
+				if (meta.light === 'day' || meta.light === 'dawn') dayCount++;
+				if (meta.light === 'night' || meta.light === 'dusk') nightCount++;
 
 				// Locations + Schedule — parse the heading once and feed both reports.
-				const parsed = parseHeading(text);
+				const parsed = { setting: settingOf(meta), location: meta.place, time: meta.time };
 				if (parsed.location.length > 0) {
 					const key = parsed.location.toLowerCase();
 					let acc = locationAccs.get(key);
 					if (!acc) {
-						acc = { displayName: parsed.location, scenes: 0, settings: new Set() };
+						acc = { displayName: parsed.location, scenes: 0, settings: new Set(), meta };
 						locationAccs.set(key, acc);
 					}
 					acc.scenes++;
@@ -728,20 +696,21 @@
 				}
 				const card = cardsByIndex.get(sceneCount - 1);
 				schedule.push({
-					sceneNumber: sceneCount,
+					sceneNumber: firstNumber + sceneCount - 1,
+					order: sceneCount,
+					pages: 0, // filled below from scenePages
+					light: meta.light,
 					setting: parsed.setting,
 					location: parsed.location,
 					time: parsed.time,
 					characterCount: 0, // filled below from sceneCharacters
 					locationGroup: card?.location_group ?? '',
 					scheduledDate: card?.scheduled_date ?? '',
-					eighths: 0 // filled below from sceneCharCount
+					eighths: 0 // filled below from scenePages
 				});
-				// Seed the count for this scene with the heading's chars so a
-				// heading-only scene still registers a non-trivial size.
-				sceneCharCount.set(currentScene, text.length);
+				scenePages.set(currentScene, pages);
 			} else if (currentScene > 0) {
-				sceneCharCount.set(currentScene, (sceneCharCount.get(currentScene) ?? 0) + text.length);
+				scenePages.set(currentScene, (scenePages.get(currentScene) ?? 0) + pages);
 			}
 
 			if (type === 'character') {
@@ -770,13 +739,11 @@
 		}
 
 		// Backfill characterCount + eighths per schedule row now that the
-		// walk is done. Eighths math mirrors buildShootListData: 1 page ≈
-		// 8 eighths ≈ 3000 chars, so 1 eighth ≈ 375 chars (min 1 eighth so
-		// a near-empty scene still occupies a row).
+		// walk is done.
 		for (const row of schedule) {
-			row.characterCount = sceneCharacters.get(row.sceneNumber)?.size ?? 0;
-			const chars = sceneCharCount.get(row.sceneNumber) ?? 0;
-			row.eighths = Math.max(1, Math.round(chars / 375));
+			row.characterCount = sceneCharacters.get(row.order)?.size ?? 0;
+			row.pages = scenePages.get(row.order) ?? 0;
+			row.eighths = toEighths(row.pages);
 		}
 
 		// Build per-character stats sorted by dialogue count descending
@@ -785,26 +752,27 @@
 			.map(([name, dialogueBlocks]) => ({
 				name,
 				scenes: charScenes.get(name)?.size ?? 0,
+				inScenes: charScenes.get(name) ?? new Set(),
 				dialogueBlocks,
 				percentage: Math.round((dialogueBlocks / totalDialogue) * 100)
 			}))
 			.sort((a, b) => b.dialogueBlocks - a.dialogueBlocks);
 
-		const pageCount = Math.max(1, Math.ceil(totalChars / 3000));
+		const pageCount = Math.max(1, Math.round(totalPages));
 
 		// Sort locations by scene count desc — most-shot locations first,
 		// which is what a producer scanning for scheduling priorities wants.
 		const locations: LocationStat[] = Array.from(locationAccs.values())
 			.map((a): LocationStat => {
-				const setting: 'Interior' | 'Exterior' | 'Both' =
+				const setting: LocationStat['setting'] =
 					a.settings.size === 0
-						? 'Interior'
-						: a.settings.has('INT.') && a.settings.has('EXT.')
+						? 'Not set'
+						: a.settings.has('INT./EXT.') || (a.settings.has('INT.') && a.settings.has('EXT.'))
 							? 'Both'
 							: a.settings.has('EXT.')
 								? 'Exterior'
 								: 'Interior';
-				return { name: a.displayName, scenes: a.scenes, setting };
+				return { name: a.displayName, scenes: a.scenes, setting, meta: a.meta };
 			})
 			.sort((a, b) => b.scenes - a.scenes);
 
@@ -824,7 +792,87 @@
 		};
 		/* eslint-enable svelte/prefer-svelte-reactivity */
 	}
+
+	// ─── Overview ───
+	const LIGHTS = [
+		{ light: 'dawn', name: 'Dawn' },
+		{ light: 'day', name: 'Day' },
+		{ light: 'dusk', name: 'Dusk' },
+		{ light: 'night', name: 'Night' },
+		{ light: null, name: 'No time given' }
+	] as const;
+	let lights = $derived(
+		LIGHTS.map((l) => ({
+			...l,
+			count: stats.schedule.filter((scene) => scene.light === l.light).length
+		})).filter((l) => l.count > 0)
+	);
+	let longest = $derived(
+		stats.schedule.reduce<ScheduleEntry | null>(
+			(best, scene) => (best && best.pages >= scene.pages ? best : scene),
+			null
+		)
+	);
+	/** "2 h 5 min". A page of script is about a minute of film. */
+	let runningTime = $derived.by(() => {
+		const hours = Math.floor(stats.screenTimeMinutes / 60);
+		const minutes = stats.screenTimeMinutes % 60;
+		if (!hours) return `${minutes} min`;
+		return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
+	});
+
+	let tabs = $derived<{ id: Tab; name: string; icon: IconName; count?: number }[]>([
+		{ id: 'overview', name: 'Overview', icon: 'bars' },
+		{ id: 'characters', name: 'Characters', icon: 'people', count: stats.characters.length },
+		{ id: 'locations', name: 'Locations', icon: 'pin', count: stats.locations.length },
+		{ id: 'schedule', name: 'Schedule', icon: 'calendar', count: stats.schedule.length },
+		...(isSeriesProject
+			? [
+					{
+						id: 'episodes' as const,
+						name: 'Episodes',
+						icon: 'grid' as const,
+						count: episodeStats.length
+					}
+				]
+			: [])
+	]);
+	const STATUS_NAMES: Record<string, string> = {
+		outline: 'Outline',
+		draft: 'Draft',
+		revision: 'Revision',
+		final: 'Final'
+	};
 </script>
+
+{#snippet head(name: string, active: boolean, dir: SortDir, sort: () => void, kind: string)}
+	<th class={kind} aria-sort={ariaSortFor(active, dir)}>
+		<button type="button" class="sort" class:active data-dir={active ? dir : ''} onclick={sort}
+			>{name}<Icon name="down" size={12} /></button
+		>
+	</th>
+{/snippet}
+
+{#snippet scheduleRow(row: ScheduleEntry)}
+	<tr>
+		<td class="num">{row.sceneNumber}</td>
+		<td>{row.setting}</td>
+		<td class="name">{row.location || 'Untitled scene'}</td>
+		<td>
+			{#if row.light}<i class="dot" data-light={row.light}></i>{/if}{row.time}
+		</td>
+		<td class="num">{row.characterCount}</td>
+		<td>{row.locationGroup}</td>
+		<td>{row.scheduledDate ? formatDateLabel(row.scheduledDate) : ''}</td>
+	</tr>
+{/snippet}
+
+{#snippet empty(art: 'people' | 'place' | 'calendar' | 'episodes', text: string)}
+	<div class="empty">
+		<Spot name={art} />
+		<p>{text}</p>
+	</div>
+{/snippet}
 
 {#if open}
 	<div
@@ -833,847 +881,454 @@
 		onkeydown={handleKeydown}
 		role="dialog"
 		aria-modal="true"
+		aria-labelledby="stats-title"
 		tabindex="-1"
 	>
-		<div class="modal-card stats-card" use:focusTrap>
-			<!-- Left rail: vertical tab nav. Fixed width keeps the right pane's
-           geometry stable across tab switches (no jumpy resize when going
-           from 5 stats to a 100-row table). Each item shows an inline
-           icon + label + count badge so the eye scans the rail like a
-           table-of-contents. -->
-			<aside class="stats-rail">
-				<div class="rail-header">
-					<h2>Statistics</h2>
-				</div>
-
+		<div class="window" use:focusTrap>
+			<aside>
+				<h2 class="display-title">Statistics</h2>
 				{#if isSeriesProject}
-					<!-- Scope toggle (series only). Mirrors the Export modal's
-               "This episode / Full series" segmented control so the
-               two surfaces speak the same vocabulary about scope. The
-               labels swap at this size — "Episode" / "Series" — to fit
-               the narrower rail without losing meaning. -->
-					<div class="scope-segmented" role="group" aria-label="Statistics scope">
+					<div class="scope" role="group" aria-label="Statistics scope">
 						<button
 							type="button"
-							class="scope-seg"
 							class:active={statsScope === 'episode'}
-							onclick={() => {
-								statsScope = 'episode';
-							}}
-							title="Stats for the active episode">Episode</button
+							aria-pressed={statsScope === 'episode'}
+							onclick={() => (statsScope = 'episode')}
+							title="Only the open episode">Episode</button
 						>
 						<button
 							type="button"
-							class="scope-seg"
 							class:active={statsScope === 'series'}
-							onclick={() => {
-								statsScope = 'series';
-							}}
-							title="Stats aggregated across every episode">Series</button
+							aria-pressed={statsScope === 'series'}
+							onclick={() => (statsScope = 'series')}
+							title="Every episode together">Series</button
 						>
 					</div>
 				{/if}
-
-				<div class="rail-nav" role="tablist" aria-label="Statistics views">
-					<button
-						class="rail-item"
-						class:active={activeTab === 'overview'}
-						role="tab"
-						aria-selected={activeTab === 'overview'}
-						onclick={() => {
-							activeTab = 'overview';
-						}}
-					>
-						<svg
-							class="rail-icon"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<path d="M3 18 L8 13 L12 16 L21 6" />
-							<path d="M21 12 V6 H15" />
-						</svg>
-						<span class="rail-label">Overview</span>
-					</button>
-					<button
-						class="rail-item"
-						class:active={activeTab === 'characters'}
-						role="tab"
-						aria-selected={activeTab === 'characters'}
-						onclick={() => {
-							activeTab = 'characters';
-						}}
-					>
-						<svg
-							class="rail-icon"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<circle cx="9" cy="8" r="3.2" />
-							<path d="M2 20 c1.5 -3.5 5 -5 7 -5 s5.5 1.5 7 5" />
-							<circle cx="17" cy="9" r="2.4" />
-						</svg>
-						<span class="rail-label">Characters</span>
-						<span class="rail-count">{stats.characters.length}</span>
-					</button>
-					<button
-						class="rail-item"
-						class:active={activeTab === 'locations'}
-						role="tab"
-						aria-selected={activeTab === 'locations'}
-						onclick={() => {
-							activeTab = 'locations';
-						}}
-					>
-						<svg
-							class="rail-icon"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<path d="M12 22 c-5 -7 -7 -10 -7 -13 a7 7 0 0 1 14 0 c0 3 -2 6 -7 13 z" />
-							<circle cx="12" cy="9" r="2.4" />
-						</svg>
-						<span class="rail-label">Locations</span>
-						<span class="rail-count">{stats.locations.length}</span>
-					</button>
-					<button
-						class="rail-item"
-						class:active={activeTab === 'schedule'}
-						role="tab"
-						aria-selected={activeTab === 'schedule'}
-						onclick={() => {
-							activeTab = 'schedule';
-						}}
-					>
-						<svg
-							class="rail-icon"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<rect x="3" y="5" width="18" height="16" rx="2" />
-							<path d="M3 10 H21" />
-							<path d="M8 3 V7 M16 3 V7" />
-						</svg>
-						<span class="rail-label">Schedule</span>
-						<span class="rail-count">{stats.schedule.length}</span>
-					</button>
-					{#if isSeriesProject}
-						<!-- Episodes tab — series only. Per-episode summary so a
-                 showrunner can spot a too-short episode at a glance.
-                 Always renders against the full series regardless of
-                 the scope toggle (the table itself is the season view). -->
+				<div class="tabs" role="tablist" aria-label="Statistics views" aria-orientation="vertical">
+					{#each tabs as tab (tab.id)}
 						<button
-							class="rail-item"
-							class:active={activeTab === 'episodes'}
+							type="button"
 							role="tab"
-							aria-selected={activeTab === 'episodes'}
-							onclick={() => {
-								activeTab = 'episodes';
-							}}
+							class:active={activeTab === tab.id}
+							aria-selected={activeTab === tab.id}
+							onclick={() => (activeTab = tab.id)}
 						>
-							<svg
-								class="rail-icon"
-								width="16"
-								height="16"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.6"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<rect x="3" y="5" width="6" height="14" rx="1" />
-								<rect x="11" y="5" width="6" height="14" rx="1" />
-								<rect x="19" y="5" width="2" height="14" rx="1" />
-							</svg>
-							<span class="rail-label">Episodes</span>
-							<span class="rail-count">{episodeStats.length}</span>
+							<Icon name={tab.icon} size={18} />{tab.name}
+							{#if tab.count !== undefined}<small>{tab.count}</small>{/if}
 						</button>
-					{/if}
+					{/each}
 				</div>
-				<div class="rail-footer">
-					<button class="rail-action" onclick={refresh} title="Re-snapshot the document">
-						<svg
-							width="13"
-							height="13"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<path d="M21 12 a9 9 0 1 1 -2.6 -6.4" />
-							<path d="M21 4 V10 H15" />
-						</svg>
-						<span>Refresh</span>
-					</button>
-				</div>
+				<button type="button" class="refresh" onclick={refresh} title="Count again"
+					><Icon name="refresh" />Refresh</button
+				>
 			</aside>
 
-			<!-- Right pane: stable shell, scrollable content. The pane takes the
-           full remaining width and never shrinks/grows when switching tabs
-           — fixes the jumpy resize the original design had (#108 sizing). -->
-			<section class="stats-pane">
-				<header class="pane-header">
-					<div class="pane-title-block">
-						<!-- {@html} OK — `title` is a hand-authored literal at the
-						 top of this file (see activeTabLabel $derived); never
-						 fed user input. -->
-						<h3 class="display-title pane-title">{activeTabLabel}</h3>
-					</div>
-					<div class="pane-actions">
-						{#if canExportCsv}
-							<button
-								class="btn-csv"
-								type="button"
-								onclick={exportActiveCsv}
-								title="Export this report as CSV"
-							>
-								<svg
-									width="13"
-									height="13"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.8"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M12 3 V15" />
-									<path d="M7 10 L12 15 L17 10" />
-									<path d="M5 21 H19" />
-								</svg>
-								<span>Export CSV</span>
-							</button>
-						{/if}
+			<section class="pane">
+				<header>
+					<h3 id="stats-title" class="display-title">{activeTabLabel}</h3>
+					{#if canExportCsv}
 						<button
-							class="btn-close"
-							onclick={() => {
-								open = false;
-							}}
-							aria-label="Close statistics">&times;</button
+							type="button"
+							class="csv"
+							onclick={exportActiveCsv}
+							title="Save this table for a spreadsheet"><Icon name="share" />Export CSV</button
 						>
-					</div>
+					{/if}
+					<button
+						type="button"
+						class="close"
+						onclick={() => {
+							open = false;
+						}}
+						aria-label="Close statistics"><Icon name="close" /></button
+					>
 				</header>
 
-				<div class="pane-content">
+				<div class="content">
 					{#if activeTab === 'overview'}
-						{@const totalSetting = stats.intCount + stats.extCount || 1}
-						{@const totalTime = stats.dayCount + stats.nightCount || 1}
-						<!-- Five hero stats up top — bigger than the original 480px modal
-                 could afford. Three columns let the larger numbers breathe. -->
-						<div class="hero-grid">
-							<div class="hero-stat">
-								<span class="hero-value">{stats.pageCount}</span>
-								<span class="hero-label">Pages</span>
+						<dl class="figures">
+							<div class="main">
+								<dt>{stats.pageCount === 1 ? 'Page' : 'Pages'}</dt>
+								<dd class="hero-value">{stats.pageCount}</dd>
 							</div>
-							<div class="hero-stat">
-								<span class="hero-value">{stats.sceneCount}</span>
-								<span class="hero-label">Scenes</span>
+							<div class="main">
+								<dt>On screen, about</dt>
+								<dd>{runningTime}</dd>
 							</div>
-							<div class="hero-stat">
-								<span class="hero-value">{stats.wordCount.toLocaleString()}</span>
-								<span class="hero-label">Words</span>
+							<div>
+								<dt>{stats.sceneCount === 1 ? 'Scene' : 'Scenes'}</dt>
+								<dd>{stats.sceneCount}</dd>
 							</div>
-							<div class="hero-stat">
-								<span class="hero-value">{stats.dialogueLineCount}</span>
-								<span class="hero-label">Dialogue blocks</span>
+							<div>
+								<dt>Words</dt>
+								<dd>{stats.wordCount.toLocaleString()}</dd>
 							</div>
-							<div class="hero-stat">
-								<span class="hero-value"
-									>~{stats.screenTimeMinutes}<span class="hero-unit">min</span></span
-								>
-								<span class="hero-label">Estimated screen time</span>
+							<div>
+								<dt>Speeches</dt>
+								<dd>{stats.dialogueLineCount}</dd>
 							</div>
-						</div>
+						</dl>
 
-						<div class="breakdown-block">
-							<div class="block-heading">
-								<span class="block-title">Scene breakdown</span>
+						{#if longest}
+							<h4>The shape of the story</h4>
+							<p class="about">
+								Each bar is a scene. A taller bar is a longer scene, and the colour is the time of
+								day.
+							</p>
+							<div class="shape" class:many={stats.schedule.length > 60}>
+								{#each stats.schedule as scene (scene.order)}
+									<div
+										class="bar"
+										title="{scene.sceneNumber}. {scene.location ||
+											'Untitled scene'}, {describeScenePages(scene.pages)}"
+									>
+										<span
+											data-light={scene.light ?? 'none'}
+											style:height="{Math.max(4, (scene.pages / longest.pages) * 100)}%"
+										></span>
+									</div>
+								{/each}
 							</div>
-							<div class="breakdown-bars">
-								<div class="bar-pair">
-									<div class="bar-row">
-										<span class="bar-label">Interior</span>
-										<span class="bar-track"
-											><span
-												class="bar-fill"
-												style="width: {(stats.intCount / totalSetting) * 100}%"
-											></span></span
-										>
-										<span class="bar-value">{stats.intCount}</span>
-									</div>
-									<div class="bar-row">
-										<span class="bar-label">Exterior</span>
-										<span class="bar-track"
-											><span
-												class="bar-fill alt"
-												style="width: {(stats.extCount / totalSetting) * 100}%"
-											></span></span
-										>
-										<span class="bar-value">{stats.extCount}</span>
-									</div>
-								</div>
-								<div class="bar-pair">
-									<div class="bar-row">
-										<span class="bar-label">Day</span>
-										<span class="bar-track"
-											><span
-												class="bar-fill warm"
-												style="width: {(stats.dayCount / totalTime) * 100}%"
-											></span></span
-										>
-										<span class="bar-value">{stats.dayCount}</span>
-									</div>
-									<div class="bar-row">
-										<span class="bar-label">Night</span>
-										<span class="bar-track"
-											><span
-												class="bar-fill cool"
-												style="width: {(stats.nightCount / totalTime) * 100}%"
-											></span></span
-										>
-										<span class="bar-value">{stats.nightCount}</span>
-									</div>
-								</div>
+							<div class="under">
+								<span>Scene {stats.schedule[0].sceneNumber}</span>
+								<ul>
+									{#each lights as l (l.name)}
+										<li>
+											<i class="dot" data-light={l.light ?? 'none'}></i>{l.count}
+											{l.name.toLowerCase()}
+										</li>
+									{/each}
+								</ul>
+								<span>{stats.schedule[stats.schedule.length - 1].sceneNumber}</span>
 							</div>
-						</div>
-					{:else if activeTab === 'characters'}
-						{#if stats.characters.length > 0}
-							<div class="data-table-wrap">
-								<table class="data-table">
-									<thead>
-										<tr>
-											<th
-												class="col-name"
-												aria-sort={ariaSortFor(charSortKey === 'name', charSortDir)}
+
+							<div class="pair">
+								<div>
+									<h4>Inside and outside</h4>
+									<div class="split" aria-hidden="true">
+										{#if stats.intCount}<span style:flex-grow={stats.intCount}></span>{/if}
+										{#if stats.extCount}<span class="out" style:flex-grow={stats.extCount}
+											></span>{/if}
+									</div>
+									<ul class="split-key">
+										<li><strong>{stats.intCount}</strong> interior</li>
+										<li><strong>{stats.extCount}</strong> exterior</li>
+									</ul>
+									<p class="about longest">
+										The longest scene is {longest.sceneNumber}, {longest.location ||
+											'Untitled scene'}, at {describeScenePages(longest.pages)}.
+									</p>
+								</div>
+								<div>
+									<h4>Who speaks most</h4>
+									{#each stats.characters.slice(0, 4) as char (char.name)}
+										<div class="speaker">
+											<span class="speaker-name">{char.name}</span>
+											<span class="meter"
+												><span
+													style:width="{(char.dialogueBlocks / stats.characters[0].dialogueBlocks) *
+														100}%"
+												></span></span
 											>
-												<button class="sort-btn" onclick={() => cycleCharSort('name')}>
-													Character
-													<span
-														class="sort-ind"
-														class:active={charSortKey === 'name'}
-														data-dir={charSortKey === 'name' ? charSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(charSortKey === 'scenes', charSortDir)}
-											>
-												<button class="sort-btn align-end" onclick={() => cycleCharSort('scenes')}>
-													Scenes
-													<span
-														class="sort-ind"
-														class:active={charSortKey === 'scenes'}
-														data-dir={charSortKey === 'scenes' ? charSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(charSortKey === 'dialogueBlocks', charSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleCharSort('dialogueBlocks')}
-												>
-													Dialogue
-													<span
-														class="sort-ind"
-														class:active={charSortKey === 'dialogueBlocks'}
-														data-dir={charSortKey === 'dialogueBlocks' ? charSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-bar"
-												aria-sort={ariaSortFor(charSortKey === 'percentage', charSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleCharSort('percentage')}>
-													Share
-													<span
-														class="sort-ind"
-														class:active={charSortKey === 'percentage'}
-														data-dir={charSortKey === 'percentage' ? charSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each sortedCharacters as char, i (char.name)}
-											<tr>
-												<td class="col-name"><span class="rank">{i + 1}</span>{char.name}</td>
-												<td class="col-num">{char.scenes}</td>
-												<td class="col-num">{char.dialogueBlocks}</td>
-												<td class="col-bar">
-													<span class="inline-bar"
-														><span class="inline-bar-fill" style="width: {char.percentage}%"
-														></span></span
-													>
-													<span class="inline-bar-value">{char.percentage}%</span>
-												</td>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
+											<span>{char.percentage}%</span>
+										</div>
+									{:else}
+										<p class="about">No one speaks yet.</p>
+									{/each}
+									{#if stats.characters.length > 4}
+										<button type="button" class="more" onclick={() => (activeTab = 'characters')}
+											>See all {stats.characters.length}<Icon name="right" size={12} /></button
+										>
+									{/if}
+								</div>
 							</div>
 						{:else}
-							<div class="empty-pane">
-								<Spot name="people" />
-								<p>No characters yet — add a Character element to populate this report.</p>
-							</div>
+							{@render empty('episodes', 'Write a scene and the numbers appear here.')}
+							<button
+								type="button"
+								class="start"
+								onclick={() => {
+									open = false;
+									onWrite?.();
+								}}>Start writing</button
+							>
+						{/if}
+					{:else if activeTab === 'characters'}
+						{#if stats.characters.length > 0}
+							<table>
+								<thead
+									><tr>
+										{@render head(
+											'Character',
+											charSortKey === 'name',
+											charSortDir,
+											() => cycleCharSort('name'),
+											''
+										)}
+										<th class="where">Where they speak</th>
+										{@render head(
+											'Scenes',
+											charSortKey === 'scenes',
+											charSortDir,
+											() => cycleCharSort('scenes'),
+											'num'
+										)}
+										{@render head(
+											'Speeches',
+											charSortKey === 'dialogueBlocks',
+											charSortDir,
+											() => cycleCharSort('dialogueBlocks'),
+											'num'
+										)}
+										{@render head(
+											'Share',
+											charSortKey === 'percentage',
+											charSortDir,
+											() => cycleCharSort('percentage'),
+											'num'
+										)}
+									</tr></thead
+								>
+								<tbody>
+									{#each sortedCharacters as char (char.name)}
+										<tr>
+											<td class="name">{char.name}</td>
+											<td class="where">
+												<div class="presence" aria-hidden="true">
+													{#each stats.schedule as scene (scene.order)}
+														<i
+															class:in={char.inScenes.has(scene.order)}
+															title="Scene {scene.sceneNumber}"
+														></i>
+													{/each}
+												</div>
+											</td>
+											<td class="num">{char.scenes}</td>
+											<td class="num">{char.dialogueBlocks}</td>
+											<td class="num strong">{char.percentage}%</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else}
+							{@render empty('people', 'Characters appear here once someone speaks.')}
 						{/if}
 					{:else if activeTab === 'locations'}
 						{#if stats.locations.length > 0}
-							<div class="data-table-wrap">
-								<table class="data-table">
-									<thead>
+							<table>
+								<thead
+									><tr>
+										{@render head(
+											'Location',
+											locSortKey === 'name',
+											locSortDir,
+											() => cycleLocSort('name'),
+											''
+										)}
+										{@render head(
+											'Setting',
+											locSortKey === 'setting',
+											locSortDir,
+											() => cycleLocSort('setting'),
+											''
+										)}
+										{@render head(
+											'Scenes',
+											locSortKey === 'scenes',
+											locSortDir,
+											() => cycleLocSort('scenes'),
+											'num'
+										)}
+									</tr></thead
+								>
+								<tbody>
+									{#each sortedLocations as loc (loc.name)}
 										<tr>
-											<th
-												class="col-name"
-												aria-sort={ariaSortFor(locSortKey === 'name', locSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleLocSort('name')}>
-													Location
-													<span
-														class="sort-ind"
-														class:active={locSortKey === 'name'}
-														data-dir={locSortKey === 'name' ? locSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(locSortKey === 'scenes', locSortDir)}
-											>
-												<button class="sort-btn align-end" onclick={() => cycleLocSort('scenes')}>
-													Scenes
-													<span
-														class="sort-ind"
-														class:active={locSortKey === 'scenes'}
-														data-dir={locSortKey === 'scenes' ? locSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(locSortKey === 'setting', locSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleLocSort('setting')}>
-													Setting
-													<span
-														class="sort-ind"
-														class:active={locSortKey === 'setting'}
-														data-dir={locSortKey === 'setting' ? locSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each sortedLocations as loc, i (loc.name)}
-											<tr>
-												<td class="col-name"><span class="rank">{i + 1}</span>{loc.name}</td>
-												<td class="col-num">{loc.scenes}</td>
-												<td class="col-meta"
-													><span class="setting-pill setting-{loc.setting.toLowerCase()}"
-														>{loc.setting}</span
-													></td
+											<td class="name">
+												<span class="place"
+													><span class="thumb"><SceneFrame meta={loc.meta} small /></span
+													>{loc.name}</span
 												>
-											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
+											</td>
+											<td>{loc.setting}</td>
+											<td class="num strong">{loc.scenes}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
 						{:else}
-							<div class="empty-pane">
-								<Spot name="place" />
-								<p>
-									No locations parsed — write scene headings like <em>INT. KITCHEN — DAY</em> to populate
-									this report.
-								</p>
-							</div>
+							{@render empty('place', 'Places appear here once you write a scene heading.')}
 						{/if}
 					{:else if activeTab === 'schedule'}
 						{#if stats.schedule.length > 0}
-							<div class="data-table-wrap">
-								<table class="data-table schedule-table">
-									<thead>
-										<tr>
-											<th
-												class="col-snum"
-												aria-sort={ariaSortFor(schedSortKey === 'sceneNumber', schedSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleSchedSort('sceneNumber')}
-												>
-													#
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'sceneNumber'}
-														data-dir={schedSortKey === 'sceneNumber' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(schedSortKey === 'setting', schedSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleSchedSort('setting')}>
-													Setting
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'setting'}
-														data-dir={schedSortKey === 'setting' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-name"
-												aria-sort={ariaSortFor(schedSortKey === 'location', schedSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleSchedSort('location')}>
-													Location
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'location'}
-														data-dir={schedSortKey === 'location' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(schedSortKey === 'time', schedSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleSchedSort('time')}>
-													Time
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'time'}
-														data-dir={schedSortKey === 'time' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(schedSortKey === 'characterCount', schedSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleSchedSort('characterCount')}
-												>
-													Cast
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'characterCount'}
-														data-dir={schedSortKey === 'characterCount' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(schedSortKey === 'locationGroup', schedSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleSchedSort('locationGroup')}>
-													Group
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'locationGroup'}
-														data-dir={schedSortKey === 'locationGroup' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(schedSortKey === 'scheduledDate', schedSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleSchedSort('scheduledDate')}>
-													Day
-													<span
-														class="sort-ind"
-														class:active={schedSortKey === 'scheduledDate'}
-														data-dir={schedSortKey === 'scheduledDate' ? schedSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-										</tr>
-									</thead>
-									{#if schedSortKey === null}
-										{#each groupedSchedule as group (group.date || 'unscheduled')}
-											<tbody class="schedule-group">
-												<tr class="schedule-group-header" class:unscheduled={group.date === ''}>
-													<td colspan="7">
-														<span class="sg-label">{group.label}</span>
-														<span class="sg-meta">
-															<span class="sg-count"
-																>{group.rows.length}
-																{group.rows.length === 1 ? 'scene' : 'scenes'}</span
-															>
-															{#if group.totalEighths > 0 && group.date !== ''}
-																<span class="sg-sep">·</span>
-																<span class="sg-total">{formatDayTotal(group.totalEighths)}</span>
-															{/if}
-														</span>
-													</td>
-												</tr>
-												{#each group.rows as row (row.sceneNumber)}
-													<tr>
-														<td class="col-snum">{row.sceneNumber}</td>
-														<td class="col-meta">{row.setting || '—'}</td>
-														<td class="col-name">{row.location || '(empty)'}</td>
-														<td class="col-meta">{row.time || '—'}</td>
-														<td class="col-num">{row.characterCount}</td>
-														<td class="col-meta">{row.locationGroup || '—'}</td>
-														<td class="col-meta">{row.scheduledDate || '—'}</td>
-													</tr>
-												{/each}
-											</tbody>
-										{/each}
-									{:else}
+							<table class="schedule">
+								<thead
+									><tr>
+										{@render head(
+											'Scene',
+											schedSortKey === 'sceneNumber',
+											schedSortDir,
+											() => cycleSchedSort('sceneNumber'),
+											'num'
+										)}
+										{@render head(
+											'Setting',
+											schedSortKey === 'setting',
+											schedSortDir,
+											() => cycleSchedSort('setting'),
+											''
+										)}
+										{@render head(
+											'Location',
+											schedSortKey === 'location',
+											schedSortDir,
+											() => cycleSchedSort('location'),
+											''
+										)}
+										{@render head(
+											'Time',
+											schedSortKey === 'time',
+											schedSortDir,
+											() => cycleSchedSort('time'),
+											''
+										)}
+										{@render head(
+											'Cast',
+											schedSortKey === 'characterCount',
+											schedSortDir,
+											() => cycleSchedSort('characterCount'),
+											'num'
+										)}
+										{@render head(
+											'Group',
+											schedSortKey === 'locationGroup',
+											schedSortDir,
+											() => cycleSchedSort('locationGroup'),
+											''
+										)}
+										{@render head(
+											'Shoot date',
+											schedSortKey === 'scheduledDate',
+											schedSortDir,
+											() => cycleSchedSort('scheduledDate'),
+											''
+										)}
+									</tr></thead
+								>
+								{#if schedSortKey === null}
+									{#each groupedSchedule as group (group.date || 'unscheduled')}
 										<tbody>
-											{#each sortedSchedule as row (row.sceneNumber)}
-												<tr>
-													<td class="col-snum">{row.sceneNumber}</td>
-													<td class="col-meta">{row.setting || '—'}</td>
-													<td class="col-name">{row.location || '(empty)'}</td>
-													<td class="col-meta">{row.time || '—'}</td>
-													<td class="col-num">{row.characterCount}</td>
-													<td class="col-meta">{row.locationGroup || '—'}</td>
-													<td class="col-meta">{row.scheduledDate || '—'}</td>
-												</tr>
-											{/each}
-										</tbody>
-									{/if}
-								</table>
-							</div>
-						{:else}
-							<div class="empty-pane">
-								<Spot name="calendar" />
-								<p>No scenes yet.</p>
-							</div>
-						{/if}
-					{:else if activeTab === 'episodes'}
-						<!-- Episodes — per-episode summary table (series only).
-                 Same column-sort vocabulary as the other tables; default
-                 order is the production order (episode #), which is the
-                 reading order for a season planner. -->
-						{#if episodeStats.length > 0}
-							<div class="data-table-wrap">
-								<table class="data-table episodes-table">
-									<thead>
-										<tr>
-											<th
-												class="col-snum"
-												aria-sort={ariaSortFor(epSortKey === 'number', epSortDir)}
-											>
-												<button class="sort-btn align-end" onclick={() => cycleEpSort('number')}>
-													#
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'number'}
-														data-dir={epSortKey === 'number' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-name"
-												aria-sort={ariaSortFor(epSortKey === 'title', epSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleEpSort('title')}>
-													Title
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'title'}
-														data-dir={epSortKey === 'title' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-meta"
-												aria-sort={ariaSortFor(epSortKey === 'status', epSortDir)}
-											>
-												<button class="sort-btn" onclick={() => cycleEpSort('status')}>
-													Status
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'status'}
-														data-dir={epSortKey === 'status' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'pageCount', epSortDir)}
-											>
-												<button class="sort-btn align-end" onclick={() => cycleEpSort('pageCount')}>
-													Pages
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'pageCount'}
-														data-dir={epSortKey === 'pageCount' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'sceneCount', epSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleEpSort('sceneCount')}
-												>
-													Scenes
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'sceneCount'}
-														data-dir={epSortKey === 'sceneCount' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'wordCount', epSortDir)}
-											>
-												<button class="sort-btn align-end" onclick={() => cycleEpSort('wordCount')}>
-													Words
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'wordCount'}
-														data-dir={epSortKey === 'wordCount' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'dialogueLineCount', epSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleEpSort('dialogueLineCount')}
-												>
-													Dialogue
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'dialogueLineCount'}
-														data-dir={epSortKey === 'dialogueLineCount' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'screenTimeMinutes', epSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleEpSort('screenTimeMinutes')}
-												>
-													~min
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'screenTimeMinutes'}
-														data-dir={epSortKey === 'screenTimeMinutes' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-											<th
-												class="col-num"
-												aria-sort={ariaSortFor(epSortKey === 'characterCount', epSortDir)}
-											>
-												<button
-													class="sort-btn align-end"
-													onclick={() => cycleEpSort('characterCount')}
-												>
-													Cast
-													<span
-														class="sort-ind"
-														class:active={epSortKey === 'characterCount'}
-														data-dir={epSortKey === 'characterCount' ? epSortDir : ''}
-														aria-hidden="true"
-													></span>
-												</button>
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each sortedEpisodes as ep (ep.number)}
-											<tr>
-												<td class="col-snum"
-													><span class="ep-pip">{String(ep.number).padStart(2, '0')}</span></td
-												>
-												<td class="col-name">
-													{#if ep.title}{ep.title}{:else}<span class="ep-untitled">Untitled</span
-														>{/if}
-												</td>
-												<td class="col-meta"
-													><span class="status-pill status-{ep.status}">{ep.status}</span></td
-												>
-												<td class="col-num">{ep.pageCount}</td>
-												<td class="col-num">{ep.sceneCount}</td>
-												<td class="col-num">{ep.wordCount.toLocaleString()}</td>
-												<td class="col-num">{ep.dialogueLineCount}</td>
-												<td class="col-num">~{ep.screenTimeMinutes}</td>
-												<td class="col-num">{ep.characterCount}</td>
+											<tr class="day">
+												<th colspan="7" scope="rowgroup">
+													<span>{group.date ? group.label : 'No date yet'}</span>
+													<small
+														>{group.rows.length}
+														{group.rows.length === 1 ? 'scene' : 'scenes'}, {formatDayTotal(
+															group.totalEighths
+														)}</small
+													>
+												</th>
 											</tr>
-										{/each}
+											{#each group.rows as row (row.order)}{@render scheduleRow(row)}{/each}
+										</tbody>
+									{/each}
+								{:else}
+									<tbody>
+										{#each sortedSchedule as row (row.order)}{@render scheduleRow(row)}{/each}
 									</tbody>
-								</table>
-							</div>
+								{/if}
+							</table>
 						{:else}
-							<div class="empty-pane">
-								<Spot name="episodes" />
-								<p>No episodes yet.</p>
-							</div>
+							{@render empty('calendar', 'Scenes appear here as you write them.')}
 						{/if}
+					{:else if episodeStats.length > 0}
+						<table>
+							<thead
+								><tr>
+									{@render head(
+										'No.',
+										epSortKey === 'number',
+										epSortDir,
+										() => cycleEpSort('number'),
+										'num'
+									)}
+									{@render head(
+										'Title',
+										epSortKey === 'title',
+										epSortDir,
+										() => cycleEpSort('title'),
+										''
+									)}
+									{@render head(
+										'Status',
+										epSortKey === 'status',
+										epSortDir,
+										() => cycleEpSort('status'),
+										''
+									)}
+									{@render head(
+										'Pages',
+										epSortKey === 'pageCount',
+										epSortDir,
+										() => cycleEpSort('pageCount'),
+										'num'
+									)}
+									{@render head(
+										'Scenes',
+										epSortKey === 'sceneCount',
+										epSortDir,
+										() => cycleEpSort('sceneCount'),
+										'num'
+									)}
+									{@render head(
+										'Words',
+										epSortKey === 'wordCount',
+										epSortDir,
+										() => cycleEpSort('wordCount'),
+										'num'
+									)}
+									{@render head(
+										'Speeches',
+										epSortKey === 'dialogueLineCount',
+										epSortDir,
+										() => cycleEpSort('dialogueLineCount'),
+										'num'
+									)}
+									{@render head(
+										'Minutes',
+										epSortKey === 'screenTimeMinutes',
+										epSortDir,
+										() => cycleEpSort('screenTimeMinutes'),
+										'num'
+									)}
+									{@render head(
+										'Cast',
+										epSortKey === 'characterCount',
+										epSortDir,
+										() => cycleEpSort('characterCount'),
+										'num'
+									)}
+								</tr></thead
+							>
+							<tbody>
+								{#each sortedEpisodes as ep (ep.number)}
+									<tr>
+										<td class="num">{ep.number}</td>
+										<td class="name">{ep.title || 'Untitled'}</td>
+										<td>{STATUS_NAMES[ep.status] ?? ep.status}</td>
+										<td class="num strong">{ep.pageCount}</td>
+										<td class="num">{ep.sceneCount}</td>
+										<td class="num">{ep.wordCount.toLocaleString()}</td>
+										<td class="num">{ep.dialogueLineCount}</td>
+										<td class="num">{ep.screenTimeMinutes}</td>
+										<td class="num">{ep.characterCount}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else}
+						{@render empty('episodes', 'No episodes yet.')}
 					{/if}
 				</div>
 			</section>
@@ -1682,802 +1337,470 @@
 {/if}
 
 <style>
+	.start {
+		align-self: center;
+		display: block;
+		height: 42px;
+		margin: 0 auto;
+		padding: 0 20px;
+		border: none;
+		border-radius: 11px;
+		background: var(--primary);
+		color: var(--text-on-primary);
+		font: 600 14px var(--ui-font);
+		cursor: pointer;
+	}
 	.modal-backdrop {
 		position: fixed;
 		inset: 0;
+		z-index: var(--modal-z);
+		display: grid;
+		place-items: center;
 		background: var(--backdrop);
 		backdrop-filter: var(--backdrop-blur);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--modal-z);
 	}
-
-	/* Stable wide geometry — same size regardless of which tab is active.
-     Modeled on HelpModal so the two reference modals feel of-a-piece. */
-	.stats-card {
-		background: var(--surface-float);
-		border: 1px solid var(--border-medium);
-		border-radius: var(--modal-radius);
-		width: var(--modal-w-lg);
-		max-width: 92vw;
-		height: 78vh;
-		max-height: 760px;
-		box-shadow: var(--modal-shadow);
-		animation: modal-in var(--modal-anim-duration) ease-out;
-		font-family: var(--ui-font);
+	.window {
 		display: grid;
-		grid-template-columns: 220px 1fr;
+		grid-template-columns: 224px minmax(0, 1fr);
+		width: min(1160px, 100vw - 48px);
+		height: min(800px, 100vh - 48px);
 		overflow: hidden;
+		border-radius: 20px;
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: var(--modal-shadow);
+		font-family: var(--ui-font);
+		animation: arrive var(--modal-anim-duration) ease-out;
 	}
-
-	@keyframes modal-in {
+	@keyframes arrive {
 		from {
 			opacity: 0;
-			transform: scale(0.97);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
+			transform: scale(0.98);
 		}
 	}
-
-	/* ─── Left rail ─── */
-	/* `min-height: 0` + `overflow-y: auto` so a series with many episodes
-     doesn't push the rail past the modal edge. Same grid-child gotcha
-     as .stats-pane below. */
-	.stats-rail {
-		background: var(--surface-base);
-		border-right: 1px solid var(--border-subtle);
-		display: flex;
-		flex-direction: column;
-		padding: 22px 14px 14px;
-		min-height: 0;
-		overflow-y: auto;
-	}
-
-	.rail-header {
-		padding: 0 6px 18px;
-	}
-
-	/* Rail header — sits above the tab list as a department marker. */
-	.rail-header h2 {
-		margin: 0;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.rail-nav {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		flex: 1;
-	}
-
-	.rail-item {
-		display: grid;
-		grid-template-columns: 18px 1fr auto;
-		align-items: center;
-		gap: 10px;
-		padding: 9px 10px;
-		background: transparent;
+	button {
 		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 13px;
+		background: none;
+		color: inherit;
+		font-family: inherit;
 		cursor: pointer;
-		text-align: left;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
 	}
 
-	.rail-item:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.rail-item.active {
-		background: var(--accent-muted);
-		color: var(--accent);
-		/* Soft accent left bar — nearly the only color in the rail, draws
-       the eye to the active section without shouting. */
-		box-shadow: inset 2px 0 0 var(--accent);
-	}
-
-	.rail-icon {
-		color: currentColor;
-		flex-shrink: 0;
-	}
-
-	.rail-label {
-		font-weight: 500;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.rail-count {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 22px;
-		height: 18px;
-		padding: 0 6px;
-		border-radius: 9px;
-		background: var(--surface-elevated);
-		color: var(--text-muted);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.rail-item.active .rail-count {
-		background: var(--accent);
-		color: var(--text-on-accent);
-	}
-
-	/* ─── Scope segmented (series only) ───
-     Sits between the rail header and the tab list. Mirrors the Export
-     modal's scope-segmented vocabulary so writers learn the pattern
-     once and recognise it everywhere. */
-	.scope-segmented {
-		display: flex;
-		margin: 0 0 14px;
-		padding: 2px;
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-	}
-
-	.scope-seg {
-		flex: 1;
-		padding: 5px 8px;
-		background: transparent;
-		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.scope-seg:hover:not(.active) {
-		color: var(--text-primary);
-	}
-
-	.scope-seg.active {
-		background: var(--surface-float);
-		color: var(--text-muted);
-		box-shadow: 0 1px 2px var(--shadow-soft);
-	}
-
-	.rail-footer {
-		padding-top: 12px;
-		border-top: 1px solid var(--border-subtle);
-		margin-top: 12px;
-	}
-
-	.rail-action {
-		width: 100%;
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		padding: 8px 10px;
-		background: transparent;
-		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.rail-action:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	/* ─── Right pane ─── */
-	/* `min-height: 0` is required because grid items default to `min-height: auto`,
-     which lets the pane grow taller than its grid track when the table inside
-     is long. Without it, .pane-content's flex+overflow never has a bound to
-     scroll within and the table just gets clipped at the modal edge. */
-	.stats-pane {
+	/* ─── Left side ─── */
+	aside {
 		display: flex;
 		flex-direction: column;
-		min-width: 0;
-		min-height: 0;
-		background: var(--surface-float);
+		padding: 30px 16px 16px;
+		background: var(--sky);
+		color: var(--line);
 	}
-
-	.pane-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 16px;
-		padding: 22px 28px 18px;
-		border-bottom: 1px solid var(--border-subtle);
+	aside .display-title {
+		padding: 0 12px;
+		color: var(--line);
 	}
-
-	.pane-title-block {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-	}
-
-	.pane-title {
-		margin: 0;
-		font-size: 22px;
-		line-height: 1;
-	}
-
-	.pane-actions {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		flex-shrink: 0;
-	}
-
-	/* Export CSV — secondary affordance, sits next to close. Subtle by
-     default (matches the rail-action footer style) so the eye still
-     lands on the title block first. (#137) */
-	.btn-csv {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 30px;
-		padding: 0 11px;
-		border: 1px solid var(--border-medium);
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-secondary);
-		font-family: var(--ui-font);
-		font-size: 12px;
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
-	}
-
-	.btn-csv:hover {
-		background: var(--accent-muted);
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-
-	.btn-close {
-		flex-shrink: 0;
-		width: 30px;
-		height: 30px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 20px;
-		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
-	}
-
-	.btn-close:hover {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.pane-content {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 24px 28px 28px;
-	}
-
-	/* ─── Overview hero stats ─── */
-	.hero-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 14px;
-		margin-bottom: 32px;
-	}
-
-	.hero-stat {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 18px 18px 16px;
-		background: var(--surface-base);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
-		position: relative;
-		overflow: hidden;
-	}
-
-	/* Big stat numerals stay in Courier Prime so the figures align as
-     tabular-nums across rows. Promotion: lift the size and tighten so
-     the digits read as the loud center of each tile. */
-	.hero-value {
-		font-family: var(--ui-font);
-		font-size: 34px;
-		font-weight: 700;
-		color: var(--text-primary);
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.hero-unit {
-		margin-left: 6px;
-		font-size: 14px;
-		font-weight: 500;
-		color: var(--text-muted);
-	}
-
-	.hero-label {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	/* ─── Block heading (centered with rule) ─── */
-	.block-heading {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 14px;
-		margin-bottom: 18px;
-	}
-
-	.block-rule {
-		height: 1px;
-		background: var(--border-subtle);
-	}
-
-	.block-title {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	/* ─── Breakdown bars ─── */
-	.breakdown-bars {
+	.scope {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 28px;
-	}
-
-	.bar-pair {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.bar-row {
-		display: grid;
-		grid-template-columns: 80px 1fr 36px;
-		align-items: center;
-		gap: 12px;
-	}
-
-	.bar-label {
-		font-size: 11px;
+		margin: 18px 4px 0;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--surface-hover);
 		color: var(--text-secondary);
 	}
-
-	.bar-track {
-		position: relative;
-		height: 8px;
-		background: var(--surface-base);
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-	}
-
-	.bar-fill {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		border-radius: var(--radius-sm);
-		transition: width 200ms ease;
-	}
-
-	.bar-fill.alt {
-		background: var(--accent-hover, var(--accent));
-		opacity: 0.75;
-	}
-	.bar-fill.warm {
-		background: var(--accent-warm);
-	}
-	.bar-fill.cool {
-		background: var(--text-secondary);
-		opacity: 0.75;
-	}
-
-	.bar-value {
-		font-size: 12px;
-		text-align: right;
-		color: var(--text-primary);
-		font-variant-numeric: tabular-nums;
+	.scope button {
+		height: 30px;
+		border-radius: 8px;
+		font-size: 13px;
 		font-weight: 600;
 	}
-
-	/* ─── Data tables ─── */
-	.data-table-wrap {
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius);
-		overflow: hidden;
+	.scope .active {
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: 0 1px 3px var(--shadow-medium);
 	}
-
-	.data-table {
-		width: 100%;
-		border-collapse: collapse;
+	.tabs {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-top: 22px;
+	}
+	.tabs button,
+	.refresh {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		height: 42px;
+		padding: 0 12px;
+		border-radius: 11px;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.tabs small {
+		margin-left: auto;
+		font-size: 12px;
+		font-weight: 400;
+	}
+	.tabs button:hover,
+	.refresh:hover {
+		background: var(--accent-muted);
+	}
+	.tabs .active,
+	.tabs .active:hover {
+		background: var(--surface-float);
+		color: var(--text-primary);
+		box-shadow: 0 2px 8px var(--shadow-soft);
+	}
+	.refresh {
+		margin-top: auto;
 		font-size: 13px;
 	}
 
-	.data-table thead {
-		background: var(--surface-base);
+	/* ─── Right side ─── */
+	.pane {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
 	}
-
-	.data-table th {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-		padding: 0;
-		border-bottom: 1px solid var(--border-subtle);
-		text-align: left;
-		position: sticky;
-		top: 0;
-		background: var(--surface-base);
-		z-index: 1;
-	}
-
-	/* Sort button — fills the th so the entire header cell is the click
-     target. Inherits th typography. The arrow indicator on the right
-     fades in only on the active sort column; inactive columns get a
-     subtle hover hint so the writer learns they're clickable. (#135) */
-	.sort-btn {
-		display: inline-flex;
+	header {
+		display: flex;
 		align-items: center;
-		gap: 6px;
-		width: 100%;
-		padding: 10px 12px;
-		background: transparent;
-		border: none;
-		color: inherit;
-		font: inherit;
-		text-transform: inherit;
-		text-align: inherit;
-		cursor: pointer;
-		transition:
-			color var(--motion-fast, 100ms) ease,
-			background var(--motion-fast, 100ms) ease;
+		gap: 8px;
+		padding: 24px 24px 12px 40px;
 	}
-
-	.sort-btn:hover {
-		color: var(--text-primary);
-		background: var(--surface-hover);
+	header .display-title {
+		margin-right: auto;
+		font-size: 28px;
 	}
-
-	.sort-btn.align-end {
-		justify-content: flex-end;
-		text-align: right;
-	}
-
-	.sort-ind {
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		flex-shrink: 0;
-		opacity: 0;
-		transition: opacity var(--motion-fast, 100ms) ease;
-		background-image: linear-gradient(
-			45deg,
-			transparent 45%,
-			currentColor 45%,
-			currentColor 55%,
-			transparent 55%
-		);
-		/* Idle hint (light triangle) — show on hover for inactive columns. */
-	}
-
-	.sort-btn:hover .sort-ind:not(.active) {
-		opacity: 0.35;
-	}
-
-	.sort-ind.active {
-		opacity: 1;
+	.csv {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 38px;
+		padding: 0 14px;
+		border-radius: 10px;
 		color: var(--accent);
-	}
-
-	/* Up/down arrow rendered via two diagonal strokes. asc points up,
-     desc points down. */
-	.sort-ind.active[data-dir='asc'] {
-		background-image:
-			linear-gradient(45deg, transparent 38%, currentColor 38%, currentColor 50%, transparent 50%),
-			linear-gradient(-45deg, transparent 38%, currentColor 38%, currentColor 50%, transparent 50%);
-		background-position:
-			left top,
-			right top;
-		background-size:
-			50% 100%,
-			50% 100%;
-		background-repeat: no-repeat;
-	}
-
-	.sort-ind.active[data-dir='desc'] {
-		background-image:
-			linear-gradient(-45deg, transparent 38%, currentColor 38%, currentColor 50%, transparent 50%),
-			linear-gradient(45deg, transparent 38%, currentColor 38%, currentColor 50%, transparent 50%);
-		background-position:
-			left bottom,
-			right bottom;
-		background-size:
-			50% 100%,
-			50% 100%;
-		background-repeat: no-repeat;
-	}
-
-	th[aria-sort='ascending'],
-	th[aria-sort='descending'] {
-		color: var(--accent);
-	}
-
-	.schedule-group-header td {
-		padding: 14px 12px 8px;
-		background: var(--surface-base);
-		border-top: 1px solid var(--border-medium);
-		border-bottom: 1px solid var(--border-subtle);
-		color: var(--text-primary);
-		font-size: 12px;
-		box-shadow: inset 3px 0 0 var(--accent);
-	}
-
-	.schedule-group:first-child .schedule-group-header td {
-		border-top: none;
-	}
-
-	.schedule-group-header.unscheduled td {
-		box-shadow: inset 3px 0 0 var(--text-muted);
-		color: var(--text-secondary);
-	}
-
-	.sg-label {
+		font-size: 13px;
 		font-weight: 600;
-		margin-right: 14px;
 	}
-
-	.sg-meta {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-		font-size: 11px;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.sg-sep {
-		color: var(--border-medium);
-	}
-
-	/* Don't paint hover on the group header rows. */
-	.schedule-group-header:hover td {
-		background: var(--surface-base);
-	}
-
-	.data-table td {
-		padding: 9px 12px;
+	.close {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
 		color: var(--text-secondary);
-		border-bottom: 1px solid var(--border-subtle);
-		vertical-align: middle;
 	}
-
-	.data-table tbody tr:last-child td {
-		border-bottom: none;
-	}
-
-	.data-table tbody tr:hover td {
+	.csv:hover,
+	.close:hover {
 		background: var(--surface-hover);
 	}
-
-	.col-num {
-		text-align: right;
-		font-variant-numeric: tabular-nums;
-		width: 80px;
+	.content {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 12px 40px 40px;
 	}
 
-	.col-snum {
-		text-align: right;
+	/* ─── Overview ─── */
+	.figures {
+		display: flex;
+		align-items: flex-end;
+		gap: 20px 44px;
+		flex-wrap: wrap;
+	}
+	.figures div {
+		display: flex;
+		flex-direction: column;
+	}
+	dt {
+		font-size: 13px;
+		color: var(--text-secondary);
+	}
+	dd {
+		font: 700 28px/1.5 var(--display-font);
 		font-variant-numeric: tabular-nums;
-		color: var(--text-muted);
+	}
+	.main dd {
+		font-size: 52px;
+		line-height: 1.2;
+	}
+	h4 {
+		margin-top: 36px;
+		font: 700 18px/1.4 var(--display-font);
+	}
+	.about {
+		font-size: 13px;
+		line-height: 1.6;
+		color: var(--text-secondary);
+	}
+	.shape {
+		display: flex;
+		gap: 4px;
+		height: 150px;
+		margin-top: 16px;
+		border-bottom: 2px solid var(--border-medium);
+	}
+	.shape.many {
+		gap: 1px;
+	}
+	.bar {
+		display: flex;
+		flex: 1 1 0;
+		align-items: flex-end;
+		min-width: 2px;
+	}
+	.bar span {
+		width: 100%;
+		border-radius: 5px 5px 0 0;
+	}
+	.many .bar span {
+		border-radius: 1px 1px 0 0;
+	}
+	.bar:hover span {
+		filter: brightness(1.15);
+	}
+	.under {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 8px;
 		font-size: 12px;
-		width: 56px;
+		color: var(--text-secondary);
 	}
-
-	.col-name {
-		font-weight: 500;
+	.under ul,
+	.split-key {
+		display: flex;
+		gap: 18px;
+		list-style: none;
+	}
+	.dot {
+		display: inline-block;
+		width: 9px;
+		height: 9px;
+		margin-right: 7px;
+		border-radius: 50%;
+	}
+	[data-light='dawn'] {
+		background: var(--light-dawn);
+	}
+	[data-light='day'] {
+		background: var(--light-day);
+	}
+	[data-light='dusk'] {
+		background: var(--light-dusk);
+	}
+	[data-light='night'] {
+		background: var(--light-night);
+	}
+	[data-light='none'] {
+		background: var(--border-strong);
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0 56px;
+	}
+	.split {
+		display: flex;
+		gap: 3px;
+		height: 18px;
+		margin: 14px 0 10px;
+	}
+	.split span {
+		border-radius: 5px;
+		background: var(--accent);
+	}
+	.split .out {
+		background: var(--border-strong);
+	}
+	.split-key {
+		justify-content: space-between;
+		font-size: 13px;
+		color: var(--text-secondary);
+	}
+	.split-key strong {
+		color: var(--text-primary);
+	}
+	.longest {
+		margin-top: 16px;
+	}
+	.speaker {
+		display: grid;
+		grid-template-columns: minmax(0, 104px) 1fr 38px;
+		align-items: center;
+		gap: 14px;
+		height: 30px;
+		font-size: 13px;
+		text-align: right;
+		color: var(--text-secondary);
+	}
+	.pair h4 + .speaker {
+		margin-top: 8px;
+	}
+	.speaker-name {
+		overflow: hidden;
+		font: 700 14px var(--display-font);
+		text-align: left;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--text-primary);
 	}
-
-	.col-meta {
-		color: var(--text-secondary);
-		font-size: 12px;
+	.meter {
+		height: 8px;
+		border-radius: 4px;
+		background: var(--surface-hover);
 	}
-
-	.col-bar {
-		width: 36%;
-	}
-
-	/* Subtle leading rank number on character / location rows so the eye
-     can scan ordering without losing the alphabet. */
-	.rank {
-		display: inline-block;
-		width: 28px;
-		margin-right: 8px;
-		color: var(--text-muted);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* Inline percentage bar — visual sibling of the breakdown bars on the
-     overview tab so the two views read as the same system. */
-	.inline-bar {
-		display: inline-block;
-		width: calc(100% - 56px);
-		height: 6px;
-		background: var(--surface-base);
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		vertical-align: middle;
-		margin-right: 8px;
-	}
-
-	.inline-bar-fill {
+	.meter span {
 		display: block;
 		height: 100%;
+		border-radius: 4px;
 		background: var(--accent);
-		border-radius: var(--radius-sm);
+	}
+	.more {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		margin-top: 8px;
+		padding: 0;
+		color: var(--accent);
+		font-size: 13px;
+		font-weight: 600;
 	}
 
-	.inline-bar-value {
-		display: inline-block;
-		width: 36px;
+	/* ─── Tables ─── */
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 14px;
+	}
+	thead th {
+		position: sticky;
+		top: -12px;
+		z-index: 1;
+		padding: 10px 12px;
+		background: var(--surface-float);
+		font-size: 13px;
+		font-weight: 400;
+		text-align: left;
+		white-space: nowrap;
+		color: var(--text-secondary);
+	}
+	td {
+		height: 48px;
+		padding: 4px 12px;
+		border-top: 1px solid var(--border-subtle);
+		color: var(--text-secondary);
+	}
+	th:first-child,
+	td:first-child {
+		padding-left: 0;
+	}
+	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
-		color: var(--text-primary);
-		font-size: 12px;
-		vertical-align: middle;
 	}
-
-	/* Pill marker for INT./EXT./Both on the locations table — replaces the
-     plain text "Interior"/"Exterior" labels with something scannable. */
-	.setting-pill {
-		display: inline-flex;
-		align-items: center;
-		height: 18px;
-		padding: 0 8px;
-		border-radius: 9px;
-		font-size: 11px;
-		font-weight: 600;
-		background: var(--surface-base);
-		color: var(--text-secondary);
-	}
-
-	.setting-pill.setting-interior {
-		background: var(--accent-muted);
-		color: var(--accent);
-	}
-
-	.setting-pill.setting-exterior {
-		background: var(--surface-hover);
-		color: var(--text-primary);
-	}
-
-	.setting-pill.setting-both {
-		background: var(--accent);
-		color: var(--text-on-accent);
-	}
-
-	/* ─── Episodes table pieces ─── */
-	/* Zero-padded Courier pip — same identifier system the navigator
-     and the cards view use, so the same episode reads as the same
-     thing in every surface. */
-	.ep-pip {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 26px;
-		padding: 1px 6px;
-		background: var(--surface-base);
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 11px;
+	.strong {
 		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-subtle);
+		color: var(--text-primary);
 	}
-
-	.ep-untitled {
-		color: var(--text-muted);
+	.name {
+		font: 700 15px var(--display-font);
+		color: var(--text-primary);
 	}
-
-	/* Status pill — one for each EpisodeStatus. Same hue family as the
-     SeriesEpisodeList status pills so the writer sees the same colors
-     in the navigator and in the stats table. */
-	.status-pill {
-		display: inline-block;
-		padding: 1px 8px;
-		border-radius: var(--radius-lg);
-		font-size: 11px;
+	.sort {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		font-size: 13px;
+	}
+	.sort :global(svg) {
+		opacity: 0;
+	}
+	.sort:hover,
+	.sort.active {
+		color: var(--text-primary);
+	}
+	.sort.active {
 		font-weight: 600;
-		background: var(--surface-base);
-		color: var(--text-secondary);
-		border: 1px solid var(--border-subtle);
 	}
-
-	.status-pill.status-outline {
-		color: var(--text-muted);
+	.sort:hover :global(svg) {
+		opacity: 0.5;
 	}
-
-	.status-pill.status-draft {
-		color: var(--text-muted);
-		border-color: var(--accent-warm-muted);
+	.sort.active :global(svg) {
+		opacity: 1;
 	}
-
-	.status-pill.status-revision {
-		color: var(--accent);
-		border-color: var(--accent-muted);
+	.sort[data-dir='asc'] :global(svg) {
+		transform: rotate(180deg);
 	}
-
-	.status-pill.status-final {
+	.where {
+		width: 38%;
+	}
+	.presence {
+		display: flex;
+		gap: 2px;
+	}
+	.presence i {
+		flex: 1 1 0;
+		max-width: 26px;
+		height: 14px;
+		border-radius: 3px;
+		background: var(--surface-hover);
+	}
+	.presence .in {
 		background: var(--accent);
-		color: var(--text-on-accent);
-		border-color: var(--accent);
 	}
-
-	/* Empty state — composed, calm, never apologetic. */
-	.empty-pane {
+	.place {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+	.thumb {
+		width: 52px;
+		height: 34px;
+		overflow: hidden;
+		border-radius: 7px;
+	}
+	.schedule td {
+		height: 42px;
+		font-size: 13px;
+	}
+	.schedule .name {
+		font-size: 14px;
+	}
+	.day th {
+		padding: 26px 0 8px;
+		text-align: left;
+	}
+	.day span {
+		margin-right: 12px;
+		font: 700 16px var(--display-font);
+	}
+	.day small {
+		font-size: 13px;
+		font-weight: 400;
+		color: var(--text-secondary);
+	}
+	.empty {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		height: 100%;
-		min-height: 280px;
-		color: var(--text-muted);
-		text-align: center;
-		gap: 14px;
-	}
-
-	.empty-glyph {
-		font-size: 40px;
-		line-height: 1;
-		color: var(--border-medium);
-	}
-
-	.empty-pane p {
-		margin: 0;
-		max-width: 360px;
-		font-size: 13px;
-		line-height: 1.5;
-	}
-
-	.empty-pane em {
-		font-family: var(--ui-font);
+		gap: 18px;
+		padding-top: 90px;
+		font-size: 15px;
 		color: var(--text-secondary);
+	}
+	@media (max-width: 1000px) {
+		.window {
+			grid-template-columns: 190px minmax(0, 1fr);
+		}
+		header {
+			padding-left: 28px;
+		}
+		.content {
+			padding-inline: 28px;
+		}
+		.pair {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

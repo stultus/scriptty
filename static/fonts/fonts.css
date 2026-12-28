@@ -75,8 +75,8 @@
   unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F;
 }
 
-/* Nupuram Bold, by Swathanthra Malayalam Computing. Titles and the wordmark;
-   it covers both Latin and Malayalam. OFL-1.1 (see Nupuram-OFL.txt). */
+/* Nupuram Bold, by Swathanthra Malayalam Computing. Only for the word
+   Scriptty in the logo. OFL-1.1 (see Nupuram-OFL.txt). */
 @font-face {
   font-family: 'Nupuram';
   src: url('/fonts/Nupuram-Bold.woff2') format('woff2');
@@ -99,6 +99,22 @@
 @font-face {
   font-family: 'UI Malayalam';
   src: url('/fonts/Manjari-Bold.otf') format('opentype');
+  font-weight: 600 700;
+  font-display: swap;
+  unicode-range: U+0D00-0D7F, U+200C-200D, U+25CC;
+}
+
+@font-face {
+  font-family: 'UI Noto Malayalam';
+  src: url('/fonts/NotoSansMalayalam-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0D00-0D7F, U+200C-200D, U+25CC;
+}
+
+@font-face {
+  font-family: 'UI Noto Malayalam';
+  src: url('/fonts/NotoSansMalayalam-Bold.ttf') format('truetype');
   font-weight: 600 700;
   font-display: swap;
   unicode-range: U+0D00-0D7F, U+200C-200D, U+25CC;

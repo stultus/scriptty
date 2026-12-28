@@ -1,0 +1,82 @@
+/* The small windows: one column, a heading, choices, and buttons at the foot. */
+.window-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--modal-z-stacked);
+	display: grid;
+	place-items: center;
+	background: var(--backdrop);
+	backdrop-filter: var(--backdrop-blur);
+}
+.small-window {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	max-width: calc(100vw - 48px);
+	max-height: calc(100vh - 48px);
+	overflow: hidden auto;
+	padding: 32px 36px 28px;
+	border-radius: 20px;
+	background: var(--surface-float);
+	color: var(--text-primary);
+	box-shadow: var(--modal-shadow);
+	font-family: var(--ui-font);
+	animation: window-arrive var(--modal-anim-duration) ease-out;
+}
+@keyframes window-arrive {
+	from {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+}
+.small-window .window-close {
+	position: absolute;
+	top: 16px;
+	right: 16px;
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	border: none;
+	border-radius: 10px;
+	background: none;
+	color: var(--text-secondary);
+	cursor: pointer;
+}
+.small-window .window-close:hover {
+	background: var(--surface-hover);
+	color: var(--text-primary);
+}
+.small-window .window-foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+}
+.small-window .window-foot button {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	height: 42px;
+	padding: 0 20px;
+	border: none;
+	border-radius: 11px;
+	background: none;
+	color: var(--text-secondary);
+	font: 600 14px var(--ui-font);
+	cursor: pointer;
+}
+.small-window .window-foot button:hover:not(:disabled) {
+	background: var(--surface-hover);
+}
+.small-window .window-foot .main {
+	background: var(--primary);
+	color: var(--text-on-primary);
+}
+.small-window .window-foot .main:hover:not(:disabled) {
+	background: var(--primary-hover);
+}
+.small-window .window-foot button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}

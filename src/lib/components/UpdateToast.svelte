@@ -18,10 +18,10 @@
 </script>
 
 {#if updateStore.available}
-	<div class="update-toast" role="status" aria-live="polite">
-		<Spot name="bus" width={150} />
+	<div class="update-toast" role="status" aria-live="polite" aria-labelledby="update-title">
+		<span class="bus"><Spot name="bus" width={150} /></span>
 
-		<h2 class="update-title">
+		<h2 id="update-title" class="update-title">
 			Scriptty {updateStore.available.latestVersion} is out
 		</h2>
 
@@ -31,10 +31,7 @@
 
 		<div class="update-actions">
 			<button type="button" class="later" onclick={later}>Later</button>
-			<button type="button" class="primary" onclick={getUpdate}>
-				Get update
-				<span class="arrow" aria-hidden="true">→</span>
-			</button>
+			<button type="button" class="primary" onclick={getUpdate}> Get update </button>
 		</div>
 	</div>
 {/if}
@@ -54,6 +51,7 @@
 			0 14px 36px var(--shadow-heavy),
 			0 2px 6px var(--shadow-soft);
 		animation: update-slide-in var(--motion-slow) cubic-bezier(0.2, 0.7, 0.3, 1);
+		overflow: hidden;
 		text-align: left;
 	}
 
@@ -67,6 +65,18 @@
 		to {
 			transform: translateY(0);
 			opacity: 1;
+		}
+	}
+
+	/* The bus pulls in once, when the message appears */
+	.bus {
+		display: block;
+		width: 150px;
+		animation: pull-in 900ms cubic-bezier(0.16, 0.8, 0.3, 1);
+	}
+	@keyframes pull-in {
+		from {
+			transform: translateX(-210px);
 		}
 	}
 
@@ -102,8 +112,8 @@
 		cursor: pointer;
 		font-family: var(--ui-font);
 		transition:
-			background-color var(--motion-fast, 120ms) ease,
-			color var(--motion-fast, 120ms) ease;
+			background-color var(--motion-fast, var(--motion-fast)) ease,
+			color var(--motion-fast, var(--motion-fast)) ease;
 	}
 
 	.update-actions .later {
@@ -126,15 +136,6 @@
 
 	.update-actions .primary:hover {
 		background: var(--primary-hover);
-	}
-
-	.update-actions .primary .arrow {
-		display: inline-block;
-		transition: transform var(--motion-fast, 120ms) ease;
-	}
-
-	.update-actions .primary:hover .arrow {
-		transform: translateX(2px);
 	}
 
 	.update-actions button:focus-visible {

@@ -1,4 +1,9 @@
 <script lang="ts">
+	import { describePages, pagesFor, type ScriptNode } from '$lib/screenplayLength';
+	import Icon from './Icon.svelte';
+	import SceneFrame from './illustrations/SceneFrame.svelte';
+	import { parseSceneMetas } from '$lib/sceneMeta';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 	// Episode-level Card View for series projects (#134).
 	//
 	// Sister component to SceneCardsView's scene-level grid. Renders the
@@ -12,6 +17,9 @@
 	// view shares state with SeriesEpisodeList — a rename here updates the
 	// sidebar there immediately.
 
+	import { tick } from 'svelte';
+	import { moveStep } from '$lib/editor/moveScene';
+	import { duration } from '$lib/motion';
 	import { flip } from 'svelte/animate';
 	import { cubicInOut } from 'svelte/easing';
 	import { confirm } from '@tauri-apps/plugin-dialog';
@@ -38,23 +46,14 @@
 		documentStore.setEpisodeStatus(index, nextStatus(current));
 	}
 
-	let { onOpenEpisode }: { onOpenEpisode: (index: number) => void } = $props();
-
-	// ─── Compact mode (#153) ────────────────────────────────────────────
-	// Toggleable density preference. Default (roomy) is the writer's
-	// reading view; compact is the at-a-glance arc-planning view that
-	// collapses each card to a single row so a 12-episode series fits
-	// in one viewport. Persisted to localStorage so the writer's choice
-	// sticks across sessions.
-	const COMPACT_KEY = 'scriptty-episodes-compact';
-	let compact = $state(false);
-	if (typeof localStorage !== 'undefined') {
-		compact = localStorage.getItem(COMPACT_KEY) === '1';
-	}
-	$effect(() => {
-		if (typeof localStorage === 'undefined') return;
-		localStorage.setItem(COMPACT_KEY, compact ? '1' : '0');
-	});
+	let {
+		onOpenEpisode,
+		compact
+	}: {
+		onOpenEpisode: (index: number) => void;
+		/** One line for each episode, for planning a long series (#153) */
+		compact: boolean;
+	} = $props();
 
 	/** Live snapshot of the series episodes — reactive via documentStore.
 	 *  Empty array for non-series (the parent guards against rendering us
@@ -89,31 +88,23 @@
 				.map((c) => c.text ?? '')
 				.join('')
 				.trim();
-			out.push(text || '(empty)');
+			out.push(text);
 			if (out.length >= limit) break;
 		}
 		return out;
 	}
 
-	/** Rough page estimate using the same 3000-char-per-page heuristic the
-	 *  scene cards use. Sums all text length across the episode. */
-	function pageEstimateFor(ep: Episode): string {
-		const content = ep.content as {
-			content?: Array<{ content?: Array<{ text?: string }> }>;
-		} | null;
-		if (!content?.content) return '0';
-		let chars = 0;
-		for (const node of content.content) {
-			const inner = node.content ?? [];
-			for (const c of inner) chars += (c.text ?? '').length;
-		}
-		const pages = Math.max(0.1, chars / 3000);
-		return pages.toFixed(1);
+	/** Length of an episode, in words */
+	function lengthOf(ep: Episode): string {
+		const content = ep.content as { content?: ScriptNode[] } | null;
+		return describePages(pagesFor(content?.content ?? [], documentStore.currentFont));
 	}
 
 	// ─── Inline rename state ───────────────────────────────────────────
 	let editingIndex = $state<number>(-1);
 	let editingText = $state('');
+	/** The episode whose new name was just kept, for a moment */
+	let renamed = $state('');
 
 	function beginRename(index: number, currentTitle: string) {
 		editingIndex = index;
@@ -121,8 +112,10 @@
 	}
 
 	function commitRename() {
-		if (editingIndex >= 0) {
+		if (editingIndex >= 0 && episodes[editingIndex]?.title !== editingText.trim()) {
 			documentStore.renameEpisode(editingIndex, editingText.trim());
+			renamed = episodes[editingIndex].id;
+			setTimeout(() => (renamed = ''), 1600);
 		}
 		editingIndex = -1;
 		editingText = '';
@@ -193,6 +186,18 @@
 		window.addEventListener('mouseup', onUp);
 	}
 
+	/** Alt with an arrow moves the episode, and focus goes along with it. */
+	async function handleFrameKey(event: KeyboardEvent, index: number) {
+		const step = moveStep(event);
+		if (!step) return;
+		event.preventDefault();
+		const to = index + step;
+		if (to < 0 || to >= episodes.length) return;
+		documentStore.reorderEpisode(index, to);
+		await tick();
+		gridEl?.querySelectorAll<HTMLElement>('.ep-frames')[to]?.focus();
+	}
+
 	// ─── CRUD ──────────────────────────────────────────────────────────
 	async function addEpisode() {
 		await documentStore.addEpisode('');
@@ -214,62 +219,59 @@
 	}
 </script>
 
-<div class="episodes-pane-inner">
-	<div class="episodes-toolbar">
-		<label
-			class="density-toggle"
-			class:on={compact}
-			title="Compact view collapses each card to a single row — useful for arc-planning a long series"
+<div class="episodes-grid" class:compact bind:this={gridEl}>
+	{#each episodes as ep, index (ep.id)}
+		{@const sceneCount = sceneCountFor(ep)}
+		{@const opening = parseSceneMetas(sceneHeadingsFor(ep, 4))}
+		{@const status = ep.status ?? 'outline'}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<article
+			class="ep-card"
+			class:active={index === documentStore.activeEpisodeIndex}
+			class:dragging={dragFrom === index}
+			class:drop-target={dropTarget === index && dragFrom !== null && dragFrom !== index}
+			animate:flip={{ duration: duration(350), easing: cubicInOut }}
+			onclick={(e) => {
+				// A click anywhere but on a control opens the episode (#154)
+				const t = e.target as HTMLElement;
+				if (t.closest('input, textarea, button, [role="button"]')) return;
+				openEpisode(index);
+			}}
 		>
-			<input type="checkbox" bind:checked={compact} />
-			<span class="toggle-mark" aria-hidden="true"></span>
-			<span class="toggle-text">Compact</span>
-		</label>
-	</div>
-
-	<div class="episodes-grid" class:compact bind:this={gridEl}>
-		{#each episodes as ep, index (ep.id)}
-			{@const sceneCount = sceneCountFor(ep)}
-			{@const pages = pageEstimateFor(ep)}
-			{@const idea = ep.story?.idea ?? ''}
-			{@const peekHeadings = sceneHeadingsFor(ep, 3)}
-			{@const hiddenCount = sceneCount - peekHeadings.length}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<article
-				class="ep-card"
-				class:active={index === documentStore.activeEpisodeIndex}
-				class:dragging={dragFrom === index}
-				class:drop-target={dropTarget === index && dragFrom !== null && dragFrom !== index}
-				animate:flip={{ duration: 350, easing: cubicInOut }}
-				onclick={(e) => {
-					// Click anywhere on the card body drills into scenes (#154) —
-					// editable controls (textarea, input, buttons) opt out via
-					// closest() so the writer doesn't drill while editing the
-					// logline or renaming the episode.
-					const t = e.target as HTMLElement;
-					if (t.closest('input, textarea, button, [role="button"]')) return;
-					openEpisode(index);
-				}}
+			<div
+				class="ep-frames"
+				onmousedown={(e: MouseEvent) => startDrag(e, index)}
+				onkeydown={(e) => handleFrameKey(e, index)}
+				role="button"
+				tabindex="0"
+				aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+				aria-label="Episode {ep.number}. Press Alt with an arrow key to move it."
+				title="Drag to reorder, or press Alt with an arrow key"
 			>
-				<header class="ep-header">
-					<span
-						class="ep-number"
-						onmousedown={(e: MouseEvent) => startDrag(e, index)}
-						role="button"
-						tabindex="-1"
-						aria-label="Drag to reorder Episode {ep.number}"
-						title="Drag to reorder">{String(ep.number).padStart(2, '0')}</span
-					>
+				<!-- The first four scenes, like a strip of film -->
+				{#each opening as meta, i (i)}
+					<span class="ep-frame"><SceneFrame {meta} small={opening.length > 1} /></span>
+				{:else}
+					<span class="ep-frame blank"></span>
+				{/each}
+				<span class="ep-number">{ep.number}</span>
+			</div>
 
+			<div class="ep-body">
+				<div class="ep-head">
 					{#if editingIndex === index}
 						<!-- svelte-ignore a11y_autofocus -->
 						<input
 							class="ep-title-input"
 							bind:value={editingText}
 							onblur={commitRename}
-							onkeydown={handleRenameKeydown}
+							onkeydown={(e) => {
+								typeMalayalam(e);
+								handleRenameKeydown(e);
+							}}
 							placeholder="Episode title"
+							aria-label="Episode title"
 							autofocus
 						/>
 					{:else}
@@ -277,841 +279,328 @@
 							class="ep-title"
 							class:untitled={!ep.title.trim()}
 							onclick={() => beginRename(index, ep.title)}
-							title="Click to rename">{ep.title.trim() || 'Untitled'}</button
+							title="Click to rename"
+							>{ep.title.trim() || 'Untitled'}{#if renamed === ep.id}<span
+									class="kept"
+									role="status"
+									><Icon name="check" size={14} /><span class="heard-only">Renamed</span></span
+								>{/if}</button
 						>
 					{/if}
-
-					<div class="ep-actions">
-						<button
-							class="ep-icon-btn"
-							type="button"
-							onclick={() => beginRename(index, ep.title)}
-							aria-label="Rename Episode {ep.number}"
-							title="Rename"
-						>
-							<svg
-								width="13"
-								height="13"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<path d="M16 3 L20 7 L8 19 L3 20 L4 15 Z" />
-							</svg>
-						</button>
-						<button
-							class="ep-icon-btn danger"
-							type="button"
-							disabled={episodes.length <= 1}
-							onclick={() => removeEpisode(index)}
-							aria-label="Delete Episode {ep.number}"
-							title={episodes.length <= 1 ? 'Cannot delete the last episode' : 'Delete episode'}
-						>
-							<svg
-								width="13"
-								height="13"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<polyline points="3 6 5 6 21 6" />
-								<path d="M19 6 l-1 14 a2 2 0 0 1-2 2 H8 a2 2 0 0 1-2-2 L5 6" />
-								<path d="M10 11 v6" />
-								<path d="M14 11 v6" />
-								<path d="M9 6 V4 a1 1 0 0 1 1-1 h4 a1 1 0 0 1 1 1 v2" />
-							</svg>
-						</button>
-					</div>
-				</header>
-
-				<div class="ep-body">
-					<label class="ep-field-label" for="ep-idea-{ep.id}">Logline</label>
-					<textarea
-						id="ep-idea-{ep.id}"
-						class="ep-textarea"
-						placeholder="A line or two about what this episode is about..."
-						value={idea}
-						oninput={(e) => updateIdea(index, (e.target as HTMLTextAreaElement).value)}></textarea>
-
-					<!-- Scene peek (#152) — first three scene headings so the writer
-             can scan progress without drilling in. Empty episodes show a
-             single muted line rather than collapsing the section. -->
-					<div class="ep-peek">
-						<span class="ep-field-label">Scenes</span>
-						{#if peekHeadings.length === 0}
-							<p class="ep-peek-empty">No scenes yet — drill in to start outlining.</p>
-						{:else}
-							<ol class="ep-peek-list">
-								{#each peekHeadings as heading, i (i)}
-									<li class="ep-peek-row">
-										<span class="ep-peek-num">{String(i + 1).padStart(2, '0')}</span>
-										<span class="ep-peek-heading">{heading.toUpperCase()}</span>
-									</li>
-								{/each}
-							</ol>
-							{#if hiddenCount > 0}
-								<p class="ep-peek-more">
-									+ {hiddenCount} more {hiddenCount === 1 ? 'scene' : 'scenes'}
-								</p>
-							{/if}
-						{/if}
-					</div>
+					<button
+						class="ep-delete"
+						type="button"
+						disabled={episodes.length <= 1}
+						onclick={() => removeEpisode(index)}
+						aria-label="Delete Episode {ep.number}"
+						title={episodes.length <= 1 ? 'Cannot delete the last episode' : 'Delete episode'}
+						><Icon name="trash" size={14} /></button
+					>
 				</div>
+				<p class="ep-facts">
+					{sceneCount}
+					{sceneCount === 1 ? 'scene' : 'scenes'}, {lengthOf(ep)}
+				</p>
+
+				<textarea
+					class="ep-textarea"
+					rows="3"
+					placeholder="What is this episode about?"
+					aria-label="Logline for Episode {ep.number}"
+					value={ep.story?.idea ?? ''}
+					oninput={(e) => updateIdea(index, e.currentTarget.value)}
+					onkeydown={typeMalayalam}></textarea>
 
 				<footer class="ep-footer">
-					<div class="ep-stats">
-						<button
-							type="button"
-							class="ep-status status-{ep.status ?? 'outline'}"
-							onclick={(e) => {
-								e.stopPropagation();
-								cycleStatus(index, ep.status ?? 'outline');
-							}}
-							title="Click to cycle status"
-							aria-label="Episode status: {statusLabel(ep.status ?? 'outline')}"
-						>
-							<span class="ep-status-dot" aria-hidden="true"></span>
-							{statusLabel(ep.status ?? 'outline')}
-						</button>
-						<span class="ep-stat">
-							<strong>{sceneCount}</strong>
-							<span class="ep-stat-label">{sceneCount === 1 ? 'scene' : 'scenes'}</span>
+					<button
+						type="button"
+						class="ep-status"
+						onclick={() => cycleStatus(index, status)}
+						title="Click for the next stage: Outline, Draft, Revision, Final"
+						aria-label="Episode status: {statusLabel(status)}"
+					>
+						<span class="steps" aria-hidden="true">
+							{#each STATUS_CYCLE as step, i (step)}
+								<span class:done={i <= STATUS_CYCLE.indexOf(status)}></span>
+							{/each}
 						</span>
-						<span class="ep-stat">
-							<strong>~{pages}</strong>
-							<span class="ep-stat-label">pages</span>
-						</span>
-					</div>
+						{statusLabel(status)}
+					</button>
 					<button
 						class="ep-open"
 						type="button"
 						onclick={() => openEpisode(index)}
-						aria-label="Open Episode {ep.number} scenes"
-						title="Open scenes"
+						aria-label="Open Episode {ep.number} scenes">Open<Icon name="right" size={14} /></button
 					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<path d="M9 6 L15 12 L9 18" />
-						</svg>
-					</button>
 				</footer>
-			</article>
-		{/each}
+			</div>
+		</article>
+	{/each}
 
-		<!-- Add Episode card — sits at the end of the grid as a dotted-border
-       placeholder so it reads as "create one more" rather than another
-       data card. Click anywhere on it appends and (via documentStore)
-       focuses the new episode. -->
-		<button class="ep-add-card" type="button" onclick={addEpisode}>
-			<svg
-				width="28"
-				height="28"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.6"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<line x1="12" y1="5" x2="12" y2="19" />
-				<line x1="5" y1="12" x2="19" y2="12" />
-			</svg>
-			<span class="ep-add-label">New episode</span>
-			<span class="ep-add-hint">Append to the series</span>
-		</button>
-	</div>
+	<button class="ep-add-card" type="button" onclick={addEpisode}>
+		<Icon name="plus" size={compact ? 16 : 28} />
+		<span>Add an episode</span>
+	</button>
 </div>
 
 <style>
-	.episodes-pane-inner {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	/* Toolbar with Compact toggle (#153). Right-aligned so it doesn't
-     compete with the SceneCardsView hero header above; the toggle is
-     the only control here today. */
-	.episodes-toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 12px;
-		padding: 0 4px;
-		font-family: var(--ui-font);
-		font-size: 12px;
-		color: var(--text-muted);
-	}
-
-	.density-toggle {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		height: 26px;
-		padding: 0 11px 0 9px;
-		border: 1px solid var(--border-subtle);
-		border-radius: 13px;
-		background: transparent;
-		color: var(--text-secondary);
-		user-select: none;
-		cursor: pointer;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 600;
-		transition:
-			color var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			background var(--motion-fast, 100ms) ease;
-	}
-
-	.density-toggle:hover {
-		color: var(--text-primary);
-		border-color: var(--border-medium);
-	}
-
-	.density-toggle.on {
-		color: var(--accent);
-		border-color: transparent;
-		background: var(--accent-muted);
-	}
-
-	.density-toggle input[type='checkbox'] {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: 0;
-		padding: 0;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		border: 0;
-	}
-
-	.density-toggle .toggle-mark {
-		flex-shrink: 0;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		border: 1.5px solid var(--text-muted);
-		background: transparent;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			box-shadow var(--motion-fast, 100ms) ease;
-	}
-
-	.density-toggle:hover .toggle-mark {
-		border-color: var(--text-secondary);
-	}
-
-	.density-toggle.on .toggle-mark {
-		background: var(--accent);
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 2px var(--surface-base);
-	}
-
-	.density-toggle:focus-within {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-	}
-
-	.density-toggle .toggle-text {
-		line-height: 1;
-	}
-
 	.episodes-grid {
 		display: grid;
-		/* Roomy default fits 4 cards on a 1500px window (was 3 with 320px
-       min). Compact mode bumps it to a much wider column flow that
-       prefers a single column when the rail's narrow but folds to two
-       wide stripes once the workspace can fit it. (#153) */
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-		gap: 16px;
-		align-items: stretch;
+		grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+		gap: 28px 24px;
 	}
-
-	.episodes-grid.compact {
-		grid-template-columns: 1fr;
-		gap: 6px;
-	}
-
-	@media (min-width: 1200px) {
-		.episodes-grid.compact {
-			grid-template-columns: repeat(2, 1fr);
-		}
-	}
-
 	.ep-card {
 		display: flex;
 		flex-direction: column;
+		border-radius: 14px;
 		background: var(--surface-float);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
 		box-shadow: 0 1px 2px var(--shadow-soft);
-		overflow: hidden;
-		min-height: 180px;
-		/* Cursor on the body signals "click to drill in" (#154); editable
-       controls inside the card override back to default via specific
-       selectors below so they read as "type here, not navigate." */
 		cursor: pointer;
-		transition:
-			border-color var(--motion-fast, 100ms) ease,
-			box-shadow var(--motion-fast, 100ms) ease,
-			transform var(--motion-fast, 100ms) ease;
+		transition: box-shadow var(--motion-slow) ease;
 	}
-
 	.ep-card:hover {
-		border-color: var(--border-medium);
-		box-shadow: 0 2px 8px var(--shadow-soft);
+		box-shadow: 0 10px 28px var(--shadow-medium);
 	}
-
-	/* Restore the default cursor on regions that aren't navigation. */
-	.ep-card :is(input, textarea, button, [role='button']) {
-		cursor: auto;
-	}
-	.ep-card .ep-textarea,
-	.ep-card .ep-title-input {
-		cursor: text;
-	}
-	.ep-card :is(.ep-icon-btn, .ep-open) {
-		cursor: pointer;
-	}
-	.ep-card .ep-number {
-		cursor: grab;
-	}
-
 	.ep-card.dragging {
 		opacity: 0.4;
 	}
-
 	.ep-card.drop-target {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 2px var(--accent-muted);
+		box-shadow: 0 0 0 3px var(--accent);
 	}
 
-	/* Active episode — the one currently being edited (matches
-     activeEpisodeIndex). Picks up an inset accent left bar and an
-     accent-tinted number badge, mirroring the active scene card and
-     active sidebar row. (#151) */
-	.ep-card.active {
-		border-color: var(--accent);
-		box-shadow: inset 3px 0 0 var(--accent);
+	.ep-frames {
+		position: relative;
+		display: flex;
+		gap: 3px;
+		height: 128px;
+		overflow: hidden;
+		border-radius: 14px 14px 0 0;
+		cursor: grab;
+		user-select: none;
 	}
-
+	.ep-frames:active {
+		cursor: grabbing;
+	}
+	.ep-frame {
+		flex: 1;
+		min-width: 0;
+	}
+	.ep-frame.blank {
+		background: var(--accent-muted);
+	}
+	.ep-number {
+		position: absolute;
+		top: 10px;
+		left: 10px;
+		display: grid;
+		place-items: center;
+		min-width: 34px;
+		height: 34px;
+		padding: 0 8px;
+		border-radius: 10px;
+		background: var(--surface-float);
+		color: var(--text-primary);
+		font-family: var(--display-font);
+		font-size: 18px;
+		font-weight: 700;
+		line-height: 1;
+	}
 	.ep-card.active .ep-number {
 		background: var(--accent);
 		color: var(--text-on-accent);
 	}
 
-	/* ─── Header ─── */
-	.ep-header {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 12px 14px;
-		border-bottom: 1px solid var(--border-subtle);
-		background: var(--surface-base);
-	}
-
-	/* Episode number set in Courier Prime to match the rest of the
-     screenplay typography — and zero-padded ("01", "02") so the badge
-     reads as a chapter marker rather than a runtime integer. */
-	.ep-number {
-		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 30px;
-		height: 26px;
-		padding: 0 8px;
-		border-radius: var(--radius-sm);
-		background: var(--accent-muted);
-		color: var(--accent);
-		font-family: var(--ui-font);
-		font-size: 13px;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		cursor: grab;
-		user-select: none;
-	}
-
-	.ep-number:active {
-		cursor: grabbing;
-	}
-
-	.ep-title {
-		flex: 1;
-		min-width: 0;
-		background: transparent;
-		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
-		padding: 4px 8px;
-		margin-left: -4px;
-		color: var(--text-primary);
-		font-family: var(--ui-font);
-		font-size: 13.5px;
-		font-weight: 700;
-		text-align: left;
-		cursor: text;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.ep-title:hover {
-		background: var(--surface-hover);
-	}
-
-	.ep-title.untitled {
-		color: var(--text-muted);
-		font-weight: 500;
-		text-transform: none;
-	}
-
-	.ep-title-input {
-		flex: 1;
-		min-width: 0;
-		padding: 4px 8px;
-		margin-left: -4px;
-		background: var(--surface-float);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius-sm);
-		color: var(--text-primary);
-		font-family: var(--ui-font);
-		font-size: 13.5px;
-		font-weight: 700;
-		outline: none;
-	}
-
-	.ep-actions {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		opacity: 0.55;
-		transition: opacity var(--motion-fast, 100ms) ease;
-	}
-
-	.ep-card:hover .ep-actions,
-	.ep-actions:focus-within {
-		opacity: 1;
-	}
-
-	.ep-icon-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
-	}
-
-	.ep-icon-btn:hover:not(:disabled) {
-		background: var(--surface-elevated);
-		color: var(--text-primary);
-	}
-
-	.ep-icon-btn.danger:hover:not(:disabled) {
-		background: var(--error-muted, var(--accent-muted));
-		color: var(--error);
-	}
-
-	.ep-icon-btn:disabled {
-		opacity: 0.3;
-		cursor: not-allowed;
-	}
-
-	/* ─── Body ─── */
 	.ep-body {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 14px;
-		min-height: 0;
+		padding: 16px 20px 14px;
 	}
-
-	.ep-field-label {
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
-	}
-
-	.ep-textarea {
-		flex: 1;
-		width: 100%;
-		min-height: 80px;
-		padding: 8px 10px;
-		background: var(--surface-base);
-		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
-		color: var(--text-primary);
-		font-family: var(--ui-font);
-		font-size: 13px;
-		line-height: 1.5;
-		resize: vertical;
-		box-sizing: border-box;
-		transition:
-			border-color var(--motion-fast, 100ms) ease,
-			background var(--motion-fast, 100ms) ease;
-	}
-
-	.ep-textarea:focus {
-		outline: none;
-		border-color: var(--accent);
-		background: var(--surface-float);
-	}
-
-	.ep-textarea::placeholder {
-		color: var(--text-muted);
-	}
-
-	/* ─── Scene peek (#152) ─── */
-	.ep-peek {
+	.ep-head {
 		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding-top: 4px;
-	}
-
-	.ep-peek-empty {
-		margin: 0;
-		font-size: 11px;
-		color: var(--text-muted);
-		line-height: 1.4;
-	}
-
-	.ep-peek-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.ep-peek-row {
-		display: grid;
-		grid-template-columns: 26px 1px 1fr;
 		align-items: center;
-		gap: 10px;
-		padding: 5px 4px 5px 0;
-		border-bottom: 1px solid var(--border-subtle);
-		font-family: var(--editor-font-en), var(--editor-font-ml), ui-monospace, monospace;
-		font-size: 11px;
-		color: var(--text-secondary);
+		gap: 8px;
+	}
+	.ep-title,
+	.ep-title-input {
+		flex: 1;
+		min-width: 0;
+		margin-left: -8px;
+		padding: 3px 8px;
+		border: 1.5px solid transparent;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--text-primary);
+		font-family: var(--display-font);
+		font-size: 19px;
+		font-weight: 700;
 		line-height: 1.35;
-		transition: background var(--motion-fast, 100ms) ease;
+		text-align: left;
+		overflow-wrap: anywhere;
 	}
-
-	.ep-peek-row::before {
-		content: '';
-		grid-column: 2;
-		align-self: stretch;
-		background: var(--border-subtle);
+	.ep-title {
+		cursor: text;
 	}
-
-	.ep-card:hover .ep-peek-row {
-		background: linear-gradient(
-			to right,
-			transparent,
-			var(--surface-hover) 30%,
-			var(--surface-hover) 100%
-		);
+	.ep-title:hover {
+		background: var(--surface-elevated);
 	}
-
-	.ep-peek-num {
-		grid-column: 1;
+	.ep-title.untitled {
+		color: var(--text-muted);
+	}
+	.ep-title-input {
+		border-color: var(--accent);
+		outline: none;
+	}
+	.ep-delete {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border: none;
+		border-radius: var(--radius);
+		background: none;
+		color: var(--text-muted);
+		cursor: pointer;
+	}
+	.kept {
+		margin-left: 8px;
+		color: var(--success);
+	}
+	.ep-delete:hover:not(:disabled) {
+		color: var(--error);
+	}
+	.ep-delete:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+	.ep-facts {
+		font-size: 13px;
+		color: var(--text-muted);
+	}
+	.ep-textarea {
+		width: 100%;
+		margin: 12px 0;
+		border: none;
+		outline: none;
+		resize: none;
+		background: none;
 		color: var(--text-secondary);
-		font-size: 11px;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		text-align: right;
+		font: 400 14px/1.55 var(--ui-font);
+	}
+	.ep-textarea:focus {
+		color: var(--text-primary);
 	}
 
-	.ep-peek-heading {
-		grid-column: 3;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.ep-peek-more {
-		margin: 0;
-		padding-left: 36px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		color: var(--text-secondary);
-	}
-
-	/* ─── Footer ─── */
 	.ep-footer {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
-		padding: 10px 12px;
-		background: var(--surface-base);
-		border-top: 1px solid var(--border-subtle);
-		min-width: 0;
+		margin-top: auto;
 	}
-
-	.ep-stats {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 6px 10px;
-		font-size: 11px;
-		color: var(--text-secondary);
-	}
-
-	/* Status pill — small clickable lifecycle marker (#141). Click cycles
-     Outline → Draft → Revision → Final → Outline. Color-coded:
-     Outline neutral, Draft warm, Revision accent, Final accent-deep. */
-	.ep-status {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 22px;
-		padding: 0 9px;
-		border: 1px solid transparent;
-		border-radius: 11px;
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		cursor: pointer;
-		transition:
-			filter var(--motion-fast, 100ms) ease,
-			transform var(--motion-fast, 100ms) ease;
-	}
-
-	.ep-status:hover {
-		filter: brightness(1.05);
-		transform: translateY(-0.5px);
-	}
-
-	.ep-status-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: currentColor;
-		flex-shrink: 0;
-	}
-
-	.ep-status.status-outline {
-		background: var(--surface-elevated);
-		color: var(--text-muted);
-		border-color: var(--border-subtle);
-	}
-
-	.ep-status.status-draft {
-		background: var(--accent-warm-muted);
-		color: var(--accent-warm);
-		border-color: transparent;
-	}
-
-	.ep-status.status-revision {
-		background: var(--accent-muted);
-		color: var(--accent);
-		border-color: var(--accent-muted);
-	}
-
-	.ep-status.status-final {
-		background: var(--accent);
-		color: var(--text-on-accent);
-		border-color: var(--accent);
-	}
-
-	.ep-stat {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 4px;
-	}
-
-	.ep-stat strong {
-		color: var(--text-primary);
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		font-size: 13px;
-	}
-
-	.ep-stat-label {
-		font-size: 11px;
-	}
-
-	/* Drill-in icon button — the whole card is already a click target
-     from #154; this anchored chevron is the visual cue, not a separate
-     CTA. Compact in width so it never crowds the stats row at narrow
-     card widths. */
+	.ep-status,
 	.ep-open {
-		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		width: 28px;
+		gap: 8px;
 		height: 28px;
+		padding: 0 8px;
+		border: none;
 		border-radius: var(--radius-sm);
-		border: 1px solid transparent;
-		background: var(--accent-muted);
-		color: var(--accent);
+		background: none;
+		color: var(--text-secondary);
+		font: 500 13px var(--ui-font);
 		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			transform var(--motion-fast, 100ms) ease;
 	}
-
-	.ep-open:hover {
-		background: var(--primary-hover);
-		transform: translateX(1px);
+	.ep-status {
+		margin-left: -8px;
 	}
-
-	/* ─── Compact mode (#153) ───────────────────────────────────────────
-     Collapses each card to a single row: badge · title · logline
-     snippet · scene count · open arrow. Hides the body (textarea +
-     scene peek) and the per-card status pill keeps its place inline.
-     A 12-episode series fits in one viewport. */
-	.episodes-grid.compact .ep-card {
-		min-height: 0;
-		flex-direction: row;
-		align-items: stretch;
-	}
-
-	.episodes-grid.compact .ep-header {
-		flex-shrink: 0;
-		width: auto;
-		min-width: 220px;
-		max-width: 38%;
-		padding: 8px 12px;
-		border-bottom: none;
-		border-right: 1px solid var(--border-subtle);
-		background: var(--surface-base);
-	}
-
-	.episodes-grid.compact .ep-body {
-		padding: 8px 12px;
+	.ep-open {
 		gap: 4px;
-		min-height: 0;
+		margin-right: -8px;
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.ep-status:hover,
+	.ep-open:hover {
+		background: var(--accent-muted);
+	}
+	.steps {
+		display: flex;
+		gap: 3px;
+	}
+	.steps span {
+		width: 12px;
+		height: 5px;
+		border-radius: 3px;
+		background: var(--border-medium);
+	}
+	.steps .done {
+		background: var(--accent);
 	}
 
-	.episodes-grid.compact .ep-field-label,
-	.episodes-grid.compact .ep-peek {
-		display: none;
-	}
-
-	.episodes-grid.compact .ep-textarea {
-		/* Replace the multi-line textarea with a single-line truncated
-       preview; the writer can still drill in to edit the full logline.
-       Read-only inline edit isn't worth the complexity for compact. */
-		min-height: 0;
-		max-height: 22px;
-		padding: 2px 6px;
-		border: 1px solid transparent;
-		background: transparent;
-		overflow: hidden;
-		resize: none;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-
-	.episodes-grid.compact .ep-textarea:focus {
-		background: var(--surface-base);
-		border-color: var(--border-subtle);
-	}
-
-	.episodes-grid.compact .ep-footer {
-		flex-shrink: 0;
-		background: transparent;
-		border-top: none;
-		border-left: 1px solid var(--border-subtle);
-		padding: 8px 12px;
-		gap: 10px;
-	}
-
-	/* In compact mode the actions appear inside the header; keep them
-     visible at full opacity since the row is shorter and there's
-     less space to fade them. */
-	.episodes-grid.compact .ep-actions {
-		opacity: 1;
-	}
-
-	/* ─── Add-episode placeholder ─── */
 	.ep-add-card {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		min-height: 180px;
-		background: transparent;
+		gap: 12px;
+		min-height: 320px;
 		border: 2px dashed var(--border-medium);
-		border-radius: var(--radius-lg);
+		border-radius: 14px;
+		background: none;
 		color: var(--text-muted);
-		font-family: var(--ui-font);
+		font: 600 14px var(--ui-font);
 		cursor: pointer;
-		transition:
-			background var(--motion-fast, 100ms) ease,
-			border-color var(--motion-fast, 100ms) ease,
-			color var(--motion-fast, 100ms) ease;
 	}
-
-	.episodes-grid.compact .ep-add-card {
-		flex-direction: row;
-		min-height: 48px;
-		gap: 10px;
-		padding: 8px 14px;
-		border-width: 1px;
-	}
-
-	.episodes-grid.compact .ep-add-card svg {
-		width: 16px;
-		height: 16px;
-	}
-
-	.episodes-grid.compact .ep-add-hint {
-		display: none;
-	}
-
 	.ep-add-card:hover {
-		background: var(--accent-muted);
 		border-color: var(--accent);
 		color: var(--accent);
 	}
 
-	.ep-add-label {
-		font-size: 13px;
-		font-weight: 600;
+	/* ─── Compact: one line for each episode ─── */
+	.compact.episodes-grid {
+		grid-template-columns: 1fr;
+		gap: 6px;
 	}
-
-	.ep-add-hint {
-		font-size: 11px;
-		color: var(--text-muted);
+	.compact .ep-card {
+		flex-direction: row;
+		border-radius: 10px;
 	}
-
-	.ep-add-card:hover .ep-add-hint {
-		color: var(--accent);
-		opacity: 0.8;
+	.compact .ep-frames {
+		flex: 0 0 200px;
+		height: 54px;
+		border-radius: 10px 0 0 10px;
+	}
+	.compact .ep-body {
+		flex-direction: row;
+		align-items: center;
+		gap: 16px;
+		min-width: 0;
+		padding: 0 20px;
+	}
+	.compact .ep-head {
+		flex: 1;
+		min-width: 0;
+	}
+	.compact .ep-title {
+		font-size: 16px;
+	}
+	.compact .ep-facts {
+		flex-shrink: 0;
+	}
+	.compact .ep-textarea {
+		display: none;
+	}
+	.compact .ep-footer {
+		gap: 16px;
+		margin: 0;
+	}
+	.compact .ep-status {
+		width: 122px;
+	}
+	.compact .ep-add-card {
+		flex-direction: row;
+		min-height: 54px;
+		border-radius: 10px;
 	}
 </style>

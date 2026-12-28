@@ -259,8 +259,8 @@
 		font-size: 13px;
 		cursor: pointer;
 		transition:
-			background 100ms ease,
-			color 100ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.fmt-btn:hover {

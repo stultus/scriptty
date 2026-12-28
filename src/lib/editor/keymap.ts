@@ -407,7 +407,7 @@ const handleModT: Command = (state, dispatch) => {
 };
 
 /**
- * Factory for Mod+1..Mod+4 element-type shortcuts. Converts the current
+ * Factory for Mod+1..Mod+5 element-type shortcuts. Converts the current
  * block to the target type in place, matching how Tab/Shift-Tab work.
  * Returning a Command (not invoking it) keeps each shortcut bindable
  * individually in the keymap below.
@@ -449,17 +449,19 @@ export const screenplayKeymap = keymap({
 	'Shift-Tab': handleShiftTab,
 	Backspace: handleBackspace,
 	'Shift-Mod-t': handleModT,
-	// Mod+1..4 on macOS, Mod+Alt+1..4 as a cross-platform alternative —
+	// Mod+1..5 on macOS, Mod+Alt+1..5 as a cross-platform alternative —
 	// many Linux DEs (GNOME, KDE) reserve Super/Ctrl+1..4 for workspace
 	// switching and swallow the chord before ProseMirror sees it.
 	'Mod-1': convertCurrentBlockTo('scene_heading'),
 	'Mod-2': convertCurrentBlockTo('action'),
 	'Mod-3': convertCurrentBlockTo('character'),
 	'Mod-4': convertCurrentBlockTo('dialogue'),
+	'Mod-5': convertCurrentBlockTo('parenthetical'),
 	'Mod-Alt-1': convertCurrentBlockTo('scene_heading'),
 	'Mod-Alt-2': convertCurrentBlockTo('action'),
 	'Mod-Alt-3': convertCurrentBlockTo('character'),
 	'Mod-Alt-4': convertCurrentBlockTo('dialogue'),
+	'Mod-Alt-5': convertCurrentBlockTo('parenthetical'),
 	'Mod-z': undo,
 	'Shift-Mod-z': redo,
 	'Mod-b': toggleMark(screenplaySchema.marks.bold),

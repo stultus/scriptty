@@ -155,10 +155,20 @@
 			class="search"
 			placeholder="Type a command…"
 			aria-label="Search commands"
+			role="combobox"
+			aria-expanded="true"
+			aria-controls="palette-list"
+			aria-activedescendant={filtered.length ? `palette-${selectedIdx}` : undefined}
 			autocomplete="off"
 			spellcheck="false"
 		/>
-		<div class="list" bind:this={listEl} role="listbox">
+		<div
+			class="list"
+			bind:this={listEl}
+			role="listbox"
+			id="palette-list"
+			aria-label="Filtered commands"
+		>
 			{#if filtered.length === 0}
 				<div class="empty">No matching commands</div>
 			{:else}
@@ -174,6 +184,7 @@
 							type="button"
 							class="item"
 							class:selected={idx === selectedIdx}
+							id="palette-{idx}"
 							data-idx={idx}
 							onclick={() => run(cmd)}
 							onmousemove={(e) => {

@@ -1,9 +1,11 @@
 <script lang="ts">
+	import Spinner from './Spinner.svelte';
 	import Logo from './illustrations/Logo.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
 
 	let {
 		onToggleSidebar,
+		onCloseScript,
 		activeView = 'writing',
 		onViewChange,
 		onShowExport,
@@ -11,6 +13,8 @@
 		onShowStatistics
 	}: {
 		onToggleSidebar?: () => void;
+		/** Close the script and go back to the welcome screen */
+		onCloseScript?: () => void;
 		activeView?: 'writing' | 'cards' | 'story';
 		onViewChange?: (view: 'writing' | 'cards' | 'story') => void;
 		onShowExport?: () => void;
@@ -120,6 +124,17 @@
 		}
 	});
 
+	/** True once a save has taken long enough to be worth mentioning */
+	let slowSave = $state(false);
+	$effect(() => {
+		if (!documentStore.isSaving) return;
+		const timer = setTimeout(() => (slowSave = true), 300);
+		return () => {
+			clearTimeout(timer);
+			slowSave = false;
+		};
+	});
+
 	async function handleSave() {
 		const wasDirty = documentStore.isDirty;
 		await documentStore.saveWithDialog();
@@ -136,14 +151,20 @@
 
 <div class="title-bar">
 	<div class="btn-group left">
-		<span class="wordmark" aria-hidden="true" title="Scriptty">
+		<button
+			type="button"
+			class="wordmark"
+			onclick={onCloseScript}
+			title="Close script and go to the start (⌘W)"
+			aria-label="Close script and go to the start"
+		>
 			<Logo size={22} stroke={46} />
 			Scriptty
-		</span>
+		</button>
 		<button
 			class="btn-icon"
 			onclick={onToggleSidebar}
-			title="Toggle sidebar (⌃⌘B)"
+			title="Toggle sidebar (⌘\)"
 			aria-label="Toggle sidebar"
 		>
 			<svg
@@ -199,7 +220,8 @@
 			</button>
 		{/if}
 		{#if documentStore.isDirty}
-			<span class="dirty-dot" title="Unsaved changes"></span>
+			<span class="dirty-dot" role="img" aria-label="Unsaved changes" title="Unsaved changes"
+			></span>
 		{/if}
 		{#if statusMessage}
 			<span class="status-message" class:visible={statusVisible} role="status" aria-live="polite">
@@ -284,6 +306,7 @@
 		<button
 			class="view-tab"
 			class:active={activeView === 'writing'}
+			aria-current={activeView === 'writing' ? 'page' : undefined}
 			onclick={() => onViewChange?.('writing')}
 			title="Writing view"
 		>
@@ -306,6 +329,7 @@
 		<button
 			class="view-tab"
 			class:active={activeView === 'cards'}
+			aria-current={activeView === 'cards' ? 'page' : undefined}
 			onclick={() => onViewChange?.('cards')}
 			title="Scene Cards (⌘⇧K)"
 		>
@@ -329,6 +353,7 @@
 		<button
 			class="view-tab"
 			class:active={activeView === 'story'}
+			aria-current={activeView === 'story' ? 'page' : undefined}
 			onclick={() => onViewChange?.('story')}
 			title="Story view (⌘⇧L)"
 		>
@@ -357,8 +382,8 @@
 			class="btn-icon meta-btn"
 			class:incomplete={metadataIncomplete}
 			onclick={() => onShowMetadata?.()}
-			title="Document properties (cover sheet, draft info)"
-			aria-label="Document properties"
+			title="Title page"
+			aria-label={metadataIncomplete ? 'Title page, no title yet' : 'Title page'}
 		>
 			<svg
 				width="16"
@@ -413,9 +438,13 @@
 			class="btn-primary"
 			class:saved={recentlySaved && !documentStore.isDirty}
 			onclick={handleSave}
+			disabled={documentStore.isSaving}
+			aria-busy={documentStore.isSaving}
 			title={recentlySaved && !documentStore.isDirty ? 'Document saved' : 'Save (⌘S)'}
 		>
-			{#if recentlySaved && !documentStore.isDirty}
+			{#if slowSave}
+				<Spinner size={14} />
+			{:else if recentlySaved && !documentStore.isDirty}
 				<svg
 					class="save-tick"
 					width="12"
@@ -453,13 +482,22 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		margin: 0 8px 0 2px;
-		font-family: var(--display-font);
+		height: 32px;
+		margin: 0 4px 0 -4px;
+		padding: 0 8px;
+		border: none;
+		border-radius: 8px;
+		background: none;
+		cursor: pointer;
+		font-family: var(--logo-font);
 		font-size: 18px;
 		font-weight: 700;
 		line-height: 1;
 		color: var(--text-primary);
-		-webkit-app-region: drag;
+		-webkit-app-region: no-drag;
+	}
+	.wordmark:hover {
+		background: var(--surface-hover);
 	}
 
 	.btn-group {
@@ -508,9 +546,9 @@
 		max-width: min(320px, 40vw);
 		overflow: hidden;
 		transition:
-			background 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease,
+			border-color var(--motion-fast) ease;
 		flex-shrink: 1;
 	}
 
@@ -574,7 +612,7 @@
 			0 2px 8px var(--shadow-soft);
 		z-index: 50;
 		-webkit-app-region: no-drag;
-		animation: ep-pop-in 120ms ease-out;
+		animation: ep-pop-in var(--motion-fast) ease-out;
 	}
 
 	@keyframes ep-pop-in {
@@ -604,8 +642,8 @@
 		text-align: left;
 		cursor: pointer;
 		transition:
-			background 100ms ease,
-			color 100ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.ep-pop-row:hover {
@@ -696,8 +734,8 @@
 		opacity: 0;
 		transform: translateY(-2px);
 		transition:
-			opacity 220ms ease,
-			transform 220ms ease;
+			opacity var(--motion-slow) ease,
+			transform var(--motion-slow) ease;
 		pointer-events: none;
 	}
 
@@ -751,8 +789,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			background 100ms,
-			color 100ms;
+			background var(--motion-fast),
+			color var(--motion-fast);
 	}
 
 	.view-tab:hover {
@@ -762,7 +800,7 @@
 	.tab-icon {
 		color: var(--text-muted);
 		flex-shrink: 0;
-		transition: color 100ms ease;
+		transition: color var(--motion-fast) ease;
 	}
 
 	.view-tab:hover .tab-icon {
@@ -797,7 +835,7 @@
 		font-weight: 600;
 		font-family: var(--ui-font);
 		cursor: pointer;
-		transition: background 120ms ease;
+		transition: background var(--motion-fast) ease;
 	}
 	.btn-ghost:hover {
 		background: var(--surface-hover);
@@ -819,8 +857,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			background 120ms ease,
-			border-color 120ms ease;
+			background var(--motion-fast) ease,
+			border-color var(--motion-fast) ease;
 	}
 	.btn-primary:hover {
 		background: var(--primary-hover);
@@ -840,8 +878,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			background 120ms ease,
-			color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	/* Metadata button — same shape as other icon buttons but a touch

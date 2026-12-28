@@ -1,7 +1,11 @@
+<script lang="ts" module>
+	export type SpotName =
+		'page' | 'pages' | 'cards' | 'reel' | 'people' | 'place' | 'calendar' | 'episodes' | 'bus';
+</script>
+
 <script lang="ts">
 	// Small drawings for empty states and notices, in the same line as the logo.
-	type Name = 'page' | 'people' | 'place' | 'calendar' | 'episodes' | 'bus';
-	let { name, width = 120 }: { name: Name; width?: number } = $props();
+	let { name, width = 120 }: { name: SpotName; width?: number } = $props();
 </script>
 
 <svg
@@ -19,6 +23,41 @@
 		<path class="faint" d="M54 34H78M52 46C62 44 74 47 88 45M51 58C60 56 68 59 76 57" />
 		<path d="M112 104L108 74H138L134 104ZM109 84C118 80 127 88 137 84" />
 		<path class="warm" d="M118 64C114 58 122 54 118 48M129 64C125 58 133 54 129 48" />
+	{:else if name === 'pages'}
+		<!-- a stack of blank pages, a heading waiting on the top one -->
+		<path
+			class="faint"
+			d="M50 104L44 101L56 16L66 13M58 106C78 104 98 106 118 108L128 28Q129 22 123 21L120 20.5"
+		/>
+		<path
+			d="M48 94L57 20Q58 14 64 14C81 12 97 13 111 16Q117 17 116 23L109 97Q108 102 102 102C86 100 70 100 54 101Q47 101 48 94Z"
+		/>
+		<path class="faint" stroke-dasharray="7 5" d="M66 32H102" />
+		<path class="faint" d="M65 44H94M64 52H98M63 60H86" />
+		<path class="warm" d="M124 92L145 58L152 62L131 96L123 100ZM141 64L148 68" />
+	{:else if name === 'cards'}
+		<!-- index cards, the top one with a few pencil marks -->
+		<path class="faint" d="M38 34L42 22Q44 17 49 18L130 32Q136 33 135 39L127 84" />
+		<path
+			d="M22 98L25 42Q25 36 31 36C60 33 88 33 116 36Q122 36 122 42L125 98Q125 104 119 104C88 101 58 101 28 104Q22 104 22 98Z"
+		/>
+		<path d="M25 54C58 51 90 51 122 54" />
+		<path class="faint" d="M35 45H72M35 66H104M35 76H92" />
+		<path class="faint" stroke-dasharray="6 5" d="M35 89H62M70 89H92" />
+		<path class="warm" d="M112 80L136 52L142 57L118 85L110 88ZM132 57L138 62" />
+	{:else if name === 'reel'}
+		<!-- one film reel, and room for the next two -->
+		<path
+			class="faint"
+			stroke-dasharray="5 6"
+			d="M96 30A30 30 0 0 1 96 90M122 32A28 28 0 0 1 122 88"
+		/>
+		<circle cx="58" cy="60" r="38" />
+		<circle cx="58" cy="60" r="5" />
+		<circle class="bulb" cx="58" cy="38" r="9.5" />
+		<circle cx="77" cy="71" r="9.5" />
+		<circle cx="39" cy="71" r="9.5" />
+		<path d="M58 98C78 98 92 104 110 101C124 99 134 100 146 104" />
 	{:else if name === 'people'}
 		<circle cx="56" cy="40" r="15" />
 		<path d="M42 36C44 24 66 20 71 34C62 36 50 33 42 36Z" />

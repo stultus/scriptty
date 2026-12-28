@@ -20,8 +20,8 @@ body {
 /* Prevents a flash when the theme changes */
 body {
 	transition:
-		background-color 200ms ease,
-		color 200ms ease;
+		background-color var(--motion-slow) ease,
+		color var(--motion-slow) ease;
 }
 
 /* The title of a view or a dialog */
@@ -95,4 +95,14 @@ kbd {
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 	}
+}
+
+/* For screen readers only */
+.heard-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }

@@ -1,6 +1,13 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { documentStore } from '$lib/stores/documentStore.svelte';
+	import EmptyState from './EmptyState.svelte';
+	import { moveStep } from '$lib/editor/moveScene';
+	import { duration } from '$lib/motion';
+	import { editorStore } from '$lib/stores/editorStore.svelte';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 	import SceneNavigator from './SceneNavigator.svelte';
+	import { tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 
@@ -117,6 +124,31 @@
 		}
 	});
 
+	/** Arrow keys on an episode: up and down go through the list, left and right
+	 *  close and open it, and Alt with up or down moves it. */
+	async function handleEpisodeKey(event: KeyboardEvent, index: number) {
+		const step = moveStep(event);
+		let to = index;
+		if (step && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+			to = index + step;
+			if (to < 0 || to >= episodes.length) return;
+			documentStore.reorderEpisode(index, to);
+		} else if (event.altKey || event.metaKey || event.ctrlKey) return;
+		else if (event.key === 'ArrowDown') to = Math.min(episodes.length - 1, index + 1);
+		else if (event.key === 'ArrowUp') to = Math.max(0, index - 1);
+		else if (event.key === 'Home') to = 0;
+		else if (event.key === 'End') to = episodes.length - 1;
+		else if (event.key === 'ArrowRight') expanded[episodes[index].id] = true;
+		else if (event.key === 'ArrowLeft') expanded[episodes[index].id] = false;
+		else if (event.key === 'F2') beginRename(index, episodes[index].title);
+		else if (event.key === 'Escape') editorStore.view?.focus();
+		else return;
+		event.preventDefault();
+		if (to === index) return;
+		await tick();
+		listEl?.querySelectorAll<HTMLElement>('.episode-label')[to]?.focus();
+	}
+
 	function toggleExpanded(id: string) {
 		expanded[id] = !expanded[id];
 	}
@@ -198,14 +230,17 @@
 <div class="series-panel">
 	<header class="series-header">
 		<div class="series-header-text">
-			<span class="series-eyebrow">Series</span>
 			{#if editingSeries}
 				<!-- svelte-ignore a11y_autofocus -->
 				<input
 					class="series-title-input"
 					bind:value={seriesDraft}
 					onblur={commitSeriesRename}
-					onkeydown={handleSeriesKeydown}
+					onkeydown={(e) => {
+						typeMalayalam(e);
+						handleSeriesKeydown(e);
+					}}
+					aria-label="Series name"
 					autofocus
 				/>
 			{:else}
@@ -236,21 +271,9 @@
 				>{episodes.length} {episodes.length === 1 ? 'episode' : 'episodes'}</span
 			>
 		</div>
-		<button class="icon-btn" onclick={addEpisode} title="Add episode" aria-label="Add episode">
-			<svg
-				width="13"
-				height="13"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<line x1="12" y1="5" x2="12" y2="19"></line>
-				<line x1="5" y1="12" x2="19" y2="12"></line>
-			</svg>
-		</button>
+		<button class="icon-btn" onclick={addEpisode} title="Add episode" aria-label="Add episode"
+			><Icon name="plus" /></button
+		>
 	</header>
 
 	<ul class="episode-list" bind:this={listEl}>
@@ -275,7 +298,7 @@
 						role="button"
 						tabindex="-1"
 						aria-label={`Drag to reorder Episode ${ep.number}`}
-						title="Drag to reorder"
+						title="Drag to reorder, or press Alt with an arrow key"
 					>
 						<svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
 							<circle cx="2" cy="3" r="1" />
@@ -289,7 +312,8 @@
 					<button
 						class="disclosure"
 						onclick={() => toggleExpanded(ep.id)}
-						aria-label={isOpen ? 'Collapse episode' : 'Expand episode'}
+						aria-expanded={isOpen}
+						aria-label="Scenes in episode {ep.number}"
 					>
 						<svg
 							width="10"
@@ -307,7 +331,11 @@
 							class="episode-title-input"
 							bind:value={editingText}
 							onblur={commitRename}
-							onkeydown={handleRenameKeydown}
+							onkeydown={(e) => {
+								typeMalayalam(e);
+								handleRenameKeydown(e);
+							}}
+							aria-label="Episode name"
 							autofocus
 						/>
 					{:else}
@@ -317,9 +345,13 @@
 							class:bilingual={halves.secondary !== ''}
 							onclick={() => activate(index)}
 							ondblclick={() => beginRename(index, ep.title)}
-							title={ep.title ? `Episode ${ep.number} — ${ep.title}` : `Episode ${ep.number}`}
+							onkeydown={(e) => handleEpisodeKey(e, index)}
+							tabindex={isActive ? 0 : -1}
+							aria-current={isActive ? 'true' : undefined}
+							aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown F2"
+							title={ep.title ? `Episode ${ep.number}: ${ep.title}` : `Episode ${ep.number}`}
 						>
-							<span class="episode-number">{String(ep.number).padStart(2, '0')}</span>
+							<span class="episode-number">{ep.number}</span>
 							{#if halves.secondary}
 								<span class="episode-title-stack">
 									<span class="episode-title primary">{halves.primary}</span>
@@ -382,7 +414,7 @@
 					<div
 						class="episode-scenes"
 						class:non-active={!isActive}
-						transition:slide={{ duration: 180, easing: cubicOut }}
+						transition:slide={{ duration: duration(180), easing: cubicOut }}
 					>
 						<SceneNavigator episodeIndex={index} />
 					</div>
@@ -390,6 +422,17 @@
 			</li>
 		{/each}
 	</ul>
+	{#if episodes.length === 1}
+		<EmptyState
+			art="reel"
+			title="One episode so far"
+			action="Add an episode"
+			onAction={addEpisode}
+			width={150}
+		>
+			Each episode is a script of its own, and all of them stay in this one file.
+		</EmptyState>
+	{/if}
 </div>
 
 <style>
@@ -407,9 +450,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 8px;
-		padding: 14px 12px 12px;
-		background: var(--surface-base);
-		border-bottom: 1px solid var(--border-subtle);
+		padding: 18px 16px 12px 20px;
 	}
 
 	.series-header-text {
@@ -418,13 +459,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-	}
-
-	.series-eyebrow {
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
-		color: var(--text-muted);
 	}
 
 	/* Title is interactive — click to rename. Hover reveals a small
@@ -439,13 +473,13 @@
 		background: transparent;
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
-		font-size: 13px;
+		font-family: var(--display-font);
+		font-size: 20px;
 		font-weight: 700;
 		color: var(--text-primary);
-		font-family: inherit;
 		text-align: left;
 		cursor: pointer;
-		transition: background 120ms ease;
+		transition: background var(--motion-fast) ease;
 	}
 
 	.series-title-text {
@@ -457,7 +491,7 @@
 	.series-rename-glyph {
 		color: var(--text-muted);
 		opacity: 0;
-		transition: opacity 120ms ease;
+		transition: opacity var(--motion-fast) ease;
 		flex-shrink: 0;
 	}
 
@@ -472,11 +506,11 @@
 	.series-title-input {
 		width: 100%;
 		padding: 2px 6px;
-		height: 24px;
+		height: 32px;
 		background: var(--surface-float);
 		border: 1px solid var(--accent);
 		border-radius: var(--radius-sm);
-		font-size: 13px;
+		font-size: 18px;
 		font-weight: 700;
 		color: var(--text-primary);
 		font-family: inherit;
@@ -486,39 +520,26 @@
 	/* Episode count pill — same shape and tone as SceneNavigator's
      scenes count and the Statistics rail counts. */
 	.series-count {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		height: 18px;
-		padding: 0 8px;
-		border-radius: 9px;
-		background: var(--surface-elevated);
+		font-size: 12px;
 		color: var(--text-muted);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.icon-btn {
 		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		margin-top: 14px;
-		background: transparent;
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
 		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--text-muted);
+		border-radius: var(--radius);
+		background: var(--accent-muted);
+		color: var(--accent);
 		cursor: pointer;
-		transition:
-			background 120ms ease,
-			color 120ms ease;
 	}
 
 	.icon-btn:hover {
-		background: var(--accent-muted);
-		color: var(--accent);
+		background: var(--accent);
+		color: var(--text-on-accent);
 	}
 
 	.episode-list {
@@ -526,7 +547,6 @@
 		margin: 0;
 		padding: 8px 6px 12px;
 		overflow-y: auto;
-		flex: 1;
 	}
 
 	.episode-li {
@@ -535,8 +555,7 @@
 	}
 
 	.episode-li + .episode-li:not(.active) > .episode-row {
-		border-top: 1px solid var(--border-subtle);
-		margin-top: 0;
+		margin-top: 2px;
 	}
 
 	.episode-li.dragging {
@@ -576,17 +595,12 @@
 		display: flex;
 		align-items: center;
 		gap: 2px;
-		padding: 2px 4px;
-		border-radius: var(--radius-sm);
-		transition: background 120ms ease;
+		padding: 5px 6px 5px 2px;
+		border-radius: 10px;
 	}
 
-	/* Active row — accent muted bg + inset accent left bar to mirror the
-     scene-item active treatment in SceneNavigator. The two active
-     surfaces should feel like the same system. (#149) */
 	.episode-li.active .episode-row {
-		background: var(--accent-muted);
-		box-shadow: inset 2px 0 0 var(--accent);
+		font-weight: 700;
 	}
 
 	.episode-li:not(.active) .episode-row:hover {
@@ -604,7 +618,7 @@
 		color: var(--text-muted);
 		cursor: grab;
 		opacity: 0;
-		transition: opacity 120ms ease;
+		transition: opacity var(--motion-fast) ease;
 		user-select: none;
 	}
 
@@ -635,23 +649,23 @@
 	}
 
 	.disclosure svg {
-		transition: transform 120ms ease;
+		transition: transform var(--motion-fast) ease;
 	}
 
 	.episode-label {
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		align-items: baseline;
-		gap: 6px;
+		align-items: center;
+		gap: 10px;
 		height: 26px;
 		padding: 0 4px;
 		background: transparent;
 		border: none;
 		border-radius: var(--radius-sm);
 		color: var(--text-primary);
-		font-family: inherit;
-		font-size: 12px;
+		font-family: var(--display-font);
+		font-size: 14px;
 		text-align: left;
 		cursor: pointer;
 		overflow: hidden;
@@ -668,18 +682,15 @@
      uses (#145). Active episode's badge picks up the accent fill. */
 	.episode-number {
 		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+		display: grid;
+		place-items: center;
 		min-width: 26px;
-		height: 18px;
+		height: 26px;
 		padding: 0 6px;
-		border-radius: var(--radius-sm);
-		background: var(--surface-elevated);
-		color: var(--text-muted);
-		font-family: var(--ui-font);
-		font-size: 11px;
-		font-weight: 700;
+		border-radius: 8px;
+		background: var(--accent-muted);
+		color: var(--text-secondary);
+		font: 600 12px var(--ui-font);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -742,8 +753,8 @@
 		display: flex;
 		align-items: center;
 		gap: 1px;
-		opacity: 0.55;
-		transition: opacity 120ms ease;
+		opacity: 0.75;
+		transition: opacity var(--motion-fast) ease;
 	}
 
 	.episode-li:hover .episode-actions,
@@ -756,16 +767,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 20px;
-		height: 20px;
+		width: 24px;
+		height: 24px;
 		background: transparent;
 		border: none;
 		border-radius: var(--radius-sm);
 		color: var(--text-muted);
 		cursor: pointer;
 		transition:
-			background 120ms ease,
-			color 120ms ease;
+			background var(--motion-fast) ease,
+			color var(--motion-fast) ease;
 	}
 
 	.tiny-btn:hover:not(:disabled) {
@@ -783,17 +794,15 @@
 		cursor: not-allowed;
 	}
 
-	/* Scene list nested inside an expanded episode — a softer dotted
-     leader (instead of a solid border) and a touch more padding makes
-     the indent breathe at the rail's narrow width. (#149)
+	/* Scene list nested inside an expanded episode — full width, so
+     the drawings and place names keep their room. (#149)
 
      Non-active expanded episodes pick up a slightly muted treatment
      so the active episode's tree remains the primary focus — the
      "where am I" answer stays single-valued. (#156) */
 	.episode-scenes {
-		margin: 4px 4px 6px 18px;
-		padding: 4px 0 4px 8px;
-		border-left: 1px dotted var(--border-medium);
+		margin: 4px 0 10px;
+		padding: 0;
 	}
 
 	.episode-scenes.non-active {
@@ -805,7 +814,8 @@
 	}
 
 	.episode-scenes :global(.navigator-content) {
-		padding: 2px 4px 4px 4px;
+		height: auto;
+		overflow: visible;
 		background: transparent;
 	}
 

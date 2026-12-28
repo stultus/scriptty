@@ -4,6 +4,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { save, message } from '@tauri-apps/plugin-dialog';
 import type { MessageDialogResult } from '@tauri-apps/plugin-dialog';
+import { announcer } from '$lib/stores/announcer.svelte';
+import type { FrontPage } from '$lib/frontPage';
+import { artFor, newSeed, surpriseArt, type TitleArt } from '$lib/titleArt';
 import { fileName, loadRecentFiles, removeRecentFile } from '$lib/recentFiles';
 
 /** TypeScript interface matching the Rust ScreenplayDocument struct */
@@ -27,6 +30,11 @@ export interface ScreenplayMeta {
 	 *  keys) preserved verbatim for round-trip. Empty/absent on documents
 	 *  that never went through Fountain import. (#185 / #184) */
 	extra?: Record<string, string>;
+	/** Drawing on the title page. `svg` is only filled in for a PDF export and
+	 *  never saved. Missing when the writer has not chosen one. */
+	title_art?: TitleArt | null;
+	/** The finished front page. Goes along with a PDF export, never saved. */
+	front_page?: FrontPage | null;
 }
 
 export interface ScreenplaySettings {
@@ -233,6 +241,8 @@ class DocumentStore {
 	document = $state<ScreenplayDocument | null>(null);
 	currentPath = $state<string | null>(null);
 	isDirty = $state(false);
+	/** True while the file is being written */
+	isSaving = $state(false);
 
 	/** Which episode the editor is currently showing, when the document is a
 	 *  Series project. Zero for film projects and ignored then. Persists
@@ -292,6 +302,12 @@ class DocumentStore {
 			this.contentVersionDebounced = this.contentVersion;
 			this.#debounceTimer = null;
 		}, this.#DEBOUNCE_MS);
+	}
+
+	/** Bring the sidebar and the cards up to date now, without the short wait
+	 *  that spares them during typing. */
+	refreshLists(): void {
+		this.#bumpContentVersion(true);
 	}
 
 	/** True when the open document is a multi-episode Series. Missing or
@@ -378,10 +394,11 @@ class DocumentStore {
 
 	/** Create a brand-new Series project with one empty episode. Title can
 	 *  be edited later via the Scene Navigator's inline rename. */
-	async newSeries(seriesTitle: string): Promise<void> {
+	async newSeries(seriesTitle: string, art: TitleArt = surpriseArt()): Promise<void> {
 		try {
 			const doc = await invoke<ScreenplayDocument>('new_screenplay');
 			const ep = this.createEmptyEpisode(1, '');
+			ep.meta.title_art = art;
 			doc.type = 'series';
 			doc.series = { title: seriesTitle, episodes: [ep] };
 			this.document = doc;
@@ -431,6 +448,7 @@ class DocumentStore {
 		const moved = eps.splice(from, 1)[0];
 		eps.splice(to, 0, moved);
 		this.renumberEpisodes();
+		announcer.say(`${moved.title.trim() || 'Untitled'} is now episode ${to + 1} of ${eps.length}`);
 		// If the active episode moved, keep the same Episode object active.
 		if (from === this.activeEpisodeIndex) this.activeEpisodeIndex = to;
 		else if (from < this.activeEpisodeIndex && to >= this.activeEpisodeIndex)
@@ -469,6 +487,13 @@ class DocumentStore {
 		for (let i = 0; i < eps.length; i++) eps[i].number = i + 1;
 	}
 
+	/** Episodes look like one set: the same layout, design and colour as the
+	 *  first, each drawn a little differently. */
+	private artForNextEpisode(): TitleArt {
+		const first = this.document?.series?.episodes[0]?.meta;
+		return first ? { ...artFor(first), seed: newSeed() } : surpriseArt();
+	}
+
 	private createEmptyEpisode(number: number, title: string): Episode {
 		// Episodes inherit the document's current font, default language,
 		// and input scheme so the series stays typographically coherent —
@@ -490,7 +515,7 @@ class DocumentStore {
 			title,
 			status: 'outline',
 			content: { type: 'doc', content: [{ type: 'scene_heading' }] },
-			meta: this.blankMeta(),
+			meta: { ...this.blankMeta(), title_art: this.artForNextEpisode() },
 			settings,
 			story: { idea: '', synopsis: '', treatment: '', narrative: '' },
 			scene_cards: []
@@ -528,12 +553,13 @@ class DocumentStore {
 	 *  Optional `title` is written into meta.title so the title-page
 	 *  preview, the OS window title, and the eventual "Save As" filename
 	 *  all carry the writer's chosen name from the first frame. */
-	async newDocument(title?: string): Promise<void> {
+	async newDocument(title?: string, art: TitleArt = surpriseArt()): Promise<void> {
 		try {
 			const doc = await invoke<ScreenplayDocument>('new_screenplay');
 			if (title && title.trim()) {
 				doc.meta.title = title.trim();
 			}
+			doc.meta.title_art = art;
 			this.document = doc;
 			this.currentPath = null;
 			this.isDirty = false;
@@ -554,6 +580,7 @@ class DocumentStore {
 		try {
 			const doc = await invoke<ScreenplayDocument>('new_screenplay');
 			doc.content = content;
+			doc.meta.title_art = surpriseArt();
 			this.document = doc;
 			this.currentPath = null;
 			this.isDirty = true;
@@ -572,6 +599,7 @@ class DocumentStore {
 		const savePath = path ?? this.currentPath;
 		if (!savePath || !this.document) return;
 
+		this.isSaving = true;
 		try {
 			await invoke('save_screenplay', { path: savePath, document: this.document });
 			this.currentPath = savePath;
@@ -590,7 +618,10 @@ class DocumentStore {
 			}
 		} catch (error) {
 			console.error('Failed to save screenplay:', error);
+			this.isSaving = false;
 			await this.#explainSaveFailure(savePath, String(error));
+		} finally {
+			this.isSaving = false;
 		}
 	}
 
@@ -890,6 +921,11 @@ class DocumentStore {
 		return this.document?.settings.font ?? 'manjari';
 	}
 
+	/** The name of that font in CSS, and in the PDF */
+	get currentFontFamily(): string {
+		return this.currentFont === 'noto-sans-malayalam' ? 'Noto Sans Malayalam' : 'Manjari';
+	}
+
 	/** Update the font setting and mark the document as dirty.
 	 *  Font is a series-wide choice, so we mirror it into every episode's
 	 *  settings alongside the top-level doc settings. Without the mirror,
@@ -1006,6 +1042,18 @@ class DocumentStore {
 			console.error('[confirmIfDirty] dialog error:', error);
 			return true;
 		}
+	}
+
+	/** Close the open script, which brings back the welcome screen. Asks about
+	 *  unsaved changes first; returns false if the writer decides to stay. */
+	async closeDocument(): Promise<boolean> {
+		if (!(await this.confirmIfDirty())) return false;
+		this.cancelPendingAutosave();
+		this.document = null;
+		this.currentPath = null;
+		this.isDirty = false;
+		this.activeEpisodeIndex = 0;
+		return true;
 	}
 
 	/** Update the document's content without marking dirty.

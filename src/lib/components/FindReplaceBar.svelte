@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Icon from './Icon.svelte';
+	import { typeMalayalam } from '$lib/editor/input/typeMalayalam';
 	import { editorStore } from '$lib/stores/editorStore.svelte';
 	import {
 		findReplaceKey,
@@ -98,6 +100,7 @@
 	}
 
 	function handleFindKeydown(event: KeyboardEvent): void {
+		typeMalayalam(event);
 		if (event.key === 'Enter' && event.shiftKey) {
 			event.preventDefault();
 			prev();
@@ -111,6 +114,7 @@
 	}
 
 	function handleReplaceKeydown(event: KeyboardEvent): void {
+		typeMalayalam(event);
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			handleReplace();
@@ -146,18 +150,20 @@
 	});
 </script>
 
-<div class="find-replace-bar">
+<div class="find-replace-bar" role="search">
 	<div class="find-row">
 		<input
 			bind:this={findInput}
 			bind:value={query}
 			class="find-input"
-			placeholder="Find..."
+			placeholder="Find"
+			aria-label="Find in document"
 			onkeydown={handleFindKeydown}
 			spellcheck={false}
 		/>
 		<span
 			class="match-info"
+			role="status"
 			class:hint={query.length === 0}
 			class:empty={query.length > 0 && matchCount === 0}
 		>
@@ -173,6 +179,7 @@
 			class="bar-btn"
 			onclick={prev}
 			title="Previous match (Shift+Enter)"
+			aria-label="Previous match"
 			disabled={matchCount === 0}
 		>
 			<svg width="12" height="12" viewBox="0 0 12 12" fill="none"
@@ -185,7 +192,13 @@
 				/></svg
 			>
 		</button>
-		<button class="bar-btn" onclick={next} title="Next match (Enter)" disabled={matchCount === 0}>
+		<button
+			class="bar-btn"
+			onclick={next}
+			title="Next match (Enter)"
+			aria-label="Next match"
+			disabled={matchCount === 0}
+		>
 			<svg width="12" height="12" viewBox="0 0 12 12" fill="none"
 				><path
 					d="M2 4L6 8L10 4"
@@ -196,17 +209,25 @@
 				/></svg
 			>
 		</button>
-		<button class="bar-btn" class:active={caseSensitive} onclick={toggleCase} title="Match case"
-			>Aa</button
+		<button
+			class="bar-btn"
+			class:active={caseSensitive}
+			onclick={toggleCase}
+			title="Match case"
+			aria-label="Match case"
+			aria-pressed={caseSensitive}>Aa</button
 		>
-		<button class="bar-btn btn-close" onclick={close} title="Close (Esc)">&times;</button>
+		<button class="bar-btn" onclick={close} title="Close (Esc)" aria-label="Close find"
+			><Icon name="close" size={14} /></button
+		>
 	</div>
 	{#if mode === 'replace'}
 		<div class="replace-row">
 			<input
 				bind:value={replacement}
 				class="find-input"
-				placeholder="Replace..."
+				placeholder="Replace with"
+				aria-label="Replace with"
 				onkeydown={handleReplaceKeydown}
 				spellcheck={false}
 			/>
@@ -220,7 +241,7 @@
 				class="bar-btn replace-action"
 				onclick={handleReplaceAll}
 				disabled={matchCount === 0}
-				title="Replace every match">Replace All</button
+				title="Replace every match">Replace all</button
 			>
 		</div>
 	{/if}
@@ -253,8 +274,8 @@
 	}
 
 	.find-input {
-		width: 200px;
-		height: 26px;
+		width: 220px;
+		height: 32px;
 		padding: 0 8px;
 		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-sm);
@@ -263,7 +284,7 @@
 		font-size: 12px;
 		font-family: var(--ui-font);
 		outline: none;
-		transition: border-color 120ms ease;
+		transition: border-color var(--motion-fast) ease;
 	}
 
 	.find-input:focus {
@@ -298,8 +319,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		height: 26px;
-		min-width: 26px;
+		height: 32px;
+		min-width: 32px;
 		padding: 0 6px;
 		border: none;
 		border-radius: var(--radius-sm);
@@ -309,8 +330,8 @@
 		font-family: var(--ui-font);
 		cursor: pointer;
 		transition:
-			background 100ms,
-			color 100ms;
+			background var(--motion-fast),
+			color var(--motion-fast);
 		white-space: nowrap;
 	}
 
@@ -324,13 +345,7 @@
 		background: var(--accent-muted);
 	}
 
-	.btn-close {
-		font-size: 16px;
-		font-weight: 300;
-	}
-
 	.replace-action {
-		font-size: 11px;
-		padding: 0 8px;
+		padding: 0 10px;
 	}
 </style>

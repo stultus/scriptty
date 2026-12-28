@@ -36,3 +36,4 @@ tauri-plugin-deep-link = "2.6.3"
 # in `screenplay::fdx_import` — `quick-xml` handles BOM, entity decoding,
 # and whitespace per the XML 1.0 spec, which we don't want to re-implement.
 quick-xml = "0.42"
+tauri-plugin-window-state = "2.4.1"

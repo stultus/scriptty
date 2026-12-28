@@ -1,0 +1,6 @@
+{
+	"bundle": {
+		"resources": { "icons/document.ico": "document.ico" },
+		"windows": { "nsis": { "installerHooks": "windows/hooks.nsh" } }
+	}
+}

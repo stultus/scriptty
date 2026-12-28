@@ -286,7 +286,9 @@ Notes:
 - `scene_cards[].extra_characters` is a comma-separated list of background /
   silent characters merged with auto-detected speakers.
 - `scene_cards[].scene_index` is a 0-based pointer into the flat ordered list
-  of scene_heading nodes — not a stable ID. For series, the frontend's
+  of scene_heading nodes — not a stable ID. `editor/sceneCardsPlugin.ts` shifts
+  the cards with every change to the headings, and `sceneCardsStep.ts` puts
+  that change in the undo history. Never re-index cards anywhere else. For series, the frontend's
   `buildSeriesExportDocument` flattens episode cards into a single list before
   the backend sees them; the PDF generator relies on that flattening.
 

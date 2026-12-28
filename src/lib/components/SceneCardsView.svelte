@@ -671,8 +671,7 @@
 	 *
 	 * A "scene" is the scene_heading node plus every following top-level node
 	 * until the next scene_heading (or end of document). We delete that range
-	 * in a single transaction and then remap scene_cards indices so cards for
-	 * later scenes shift up to match their new 0-based positions.
+	 * in a single transaction.
 	 */
 	async function deleteScene(sceneNumber: number, sceneOrder: number) {
 		const view = editorStore.view;
@@ -709,17 +708,9 @@
 		const endPos =
 			sceneOrder + 1 < sceneBounds.length ? sceneBounds[sceneOrder + 1].offset : doc.content.size;
 
-		const tr = view.state.tr.delete(startPos, endPos);
-		view.dispatch(withCards(tr, { kind: 'remove', at: sceneOrder, held: { card: null } }));
-
-		// If the doc is now empty (scene_heading was the only block), ProseMirror
-		// enforces the `block+` rule on `doc` — we leave it as-is; next transaction
-		// will add one. Actually: after deleting the only scene, doc.childCount === 0
-		// which violates the schema. Insert an empty scene_heading placeholder.
-		if (view.state.doc.childCount === 0) {
-			const fillTr = view.state.tr.insert(0, screenplaySchema.node('scene_heading'));
-			view.dispatch(fillTr);
-		}
+		// The notes go with the scene; sceneCardsPlugin.ts sees to that. A script
+		// always has a heading, so deleting the only scene leaves an empty one.
+		view.dispatch(view.state.tr.delete(startPos, endPos));
 	}
 </script>
 

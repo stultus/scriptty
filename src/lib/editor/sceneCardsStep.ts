@@ -69,9 +69,19 @@ function applyChange(cards: SceneCard[], change: SceneChange): SceneCard[] {
 		.map((c) => (c.scene_index > at ? place(c, c.scene_index - 1) : c));
 }
 
+/** True if a change to the script already says what happens to the cards */
+export function changesCards(tr: Transaction): boolean {
+	return tr.steps.some((step) => step instanceof SceneCardsStep);
+}
+
 /** The cards after a change to the script, or null if it does not touch them */
-export function cardsAfter(tr: Transaction, cards: SceneCard[]): SceneCard[] | null {
-	const steps = tr.steps.filter((step) => step instanceof SceneCardsStep);
+export function cardsAfter(
+	transactions: readonly Transaction[],
+	cards: SceneCard[]
+): SceneCard[] | null {
+	const steps = transactions
+		.flatMap((tr) => tr.steps)
+		.filter((step) => step instanceof SceneCardsStep);
 	if (steps.length === 0) return null;
 	return steps.reduce((now, step) => applyChange(now, step.change), cards);
 }

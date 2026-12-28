@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sceneCardsPlugin } from '$lib/editor/sceneCardsPlugin';
 	import { cardsAfter } from '$lib/editor/sceneCardsStep';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -606,7 +607,8 @@
 				findReplacePlugin,
 				annotationSpacerPlugin,
 				characterListPlugin,
-				sceneTimeOfDayPlugin
+				sceneTimeOfDayPlugin,
+				sceneCardsPlugin()
 			]
 		});
 
@@ -628,14 +630,15 @@
 			},
 			dispatchTransaction(tr) {
 				if (!view) return;
-				const newState = view.state.apply(tr);
+				// Plugins can add changes of their own, such as curly quotes
+				const { state: newState, transactions } = view.state.applyTransaction(tr);
 				view.updateState(newState);
 				updateCurrentElement(newState);
 
 				// Sync document changes to the store — setContent() does not
 				// increment loadTrigger, so the $effect won't re-trigger
-				if (tr.docChanged) {
-					const cards = cardsAfter(tr, documentStore.activeSceneCards);
+				if (transactions.some((t) => t.docChanged)) {
+					const cards = cardsAfter(transactions, documentStore.activeSceneCards);
 					if (cards) documentStore.setActiveSceneCards(cards);
 					documentStore.setContent(newState.doc.toJSON());
 					documentStore.markDirty();

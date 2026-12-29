@@ -1,6 +1,6 @@
 [package]
 name = "scriptty"
-version = "0.10.3"
+version = "0.11.0"
 description = "Offline screenwriting for Malayalam and English writers"
 authors = ["Hrishikesh Bhaskaran"]
 license = "MIT"

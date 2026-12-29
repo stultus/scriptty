@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="Scriptty logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/scriptty-logo-white.svg">
+    <img src="brand/scriptty-logo.svg" width="320" alt="Scriptty">
+  </picture>
 </p>
 
 # Scriptty

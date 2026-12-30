@@ -122,7 +122,7 @@ scriptty/
 ├── static/
 │   └── fonts/                    # Fonts served to the Svelte UI
 ├── docs/                         # GitHub Pages site (served at stultus.in/scriptty)
-│   ├── index.html                # English home page; ml/ is the Malayalam one. Keep the two in step
+│   ├── index.html                # Home page
 │   ├── malayalam-screenplay-format/ # Guide to the two script layouts
 │   ├── scriptty.js               # App code used on the site. Built by `npm run site`; never edit by hand
 │   └── downloads.json            # Auto-updated on each release

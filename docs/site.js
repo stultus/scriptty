@@ -9,41 +9,22 @@ import {
 } from './scriptty.js';
 
 const WORDS = {
-	en: {
-		other: 'Other computers',
-		all: 'All downloads',
-		intelMac: 'Download for Intel Macs',
-		send: 'Send the link to my computer',
-		copied: 'Link copied',
-		note: 'Scriptty runs on Mac, Windows and Linux.',
-		version: (v) => `Version ${v}.`,
-		page: (title) => `Front page of a script called ${title}`,
-		get: {
-			macos_arm: 'Download for Mac',
-			macos_intel: 'Download for Mac (Intel)',
-			windows: 'Download for Windows',
-			linux_appimage: 'Download for Linux',
-			linux_deb: 'Download for Linux (.deb)'
-		}
-	},
-	ml: {
-		other: 'മറ്റു കമ്പ്യൂട്ടറുകൾ',
-		all: 'എല്ലാ ഡൗൺലോഡുകളും',
-		intelMac: 'Intel Mac-നുള്ളത്',
-		send: 'ലിങ്ക് കമ്പ്യൂട്ടറിലേക്ക് അയയ്ക്കുക',
-		copied: 'ലിങ്ക് പകർത്തി',
-		note: 'Mac, Windows, Linux കമ്പ്യൂട്ടറുകളിൽ Scriptty പ്രവർത്തിക്കും.',
-		version: (v) => `പതിപ്പ് ${v}.`,
-		page: (title) => `${title} എന്ന തിരക്കഥയുടെ മുഖപേജ്`,
-		get: {
-			macos_arm: 'Mac-ൽ ഡൗൺലോഡ് ചെയ്യുക',
-			macos_intel: 'Mac-ൽ ഡൗൺലോഡ് ചെയ്യുക (Intel)',
-			windows: 'Windows-ൽ ഡൗൺലോഡ് ചെയ്യുക',
-			linux_appimage: 'Linux-ൽ ഡൗൺലോഡ് ചെയ്യുക',
-			linux_deb: 'Linux-ൽ ഡൗൺലോഡ് ചെയ്യുക (.deb)'
-		}
+	other: 'Other computers',
+	all: 'All downloads',
+	intelMac: 'Download for Intel Macs',
+	send: 'Send the link to my computer',
+	copied: 'Link copied',
+	note: 'Scriptty runs on Mac, Windows and Linux.',
+	version: (v) => `Version ${v}.`,
+	page: (title) => `Front page of a script called ${title}`,
+	get: {
+		macos_arm: 'Download for Mac',
+		macos_intel: 'Download for Mac (Intel)',
+		windows: 'Download for Windows',
+		linux_appimage: 'Download for Linux',
+		linux_deb: 'Download for Linux (.deb)'
 	}
-}[document.documentElement.lang === 'ml' ? 'ml' : 'en'];
+};
 
 const track = (name, details) => window.gtag?.('event', name, details);
 

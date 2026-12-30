@@ -122,8 +122,11 @@ scriptty/
 ├── static/
 │   └── fonts/                    # Fonts served to the Svelte UI
 ├── docs/                         # GitHub Pages site (served at stultus.in/scriptty)
-│   ├── index.html
+│   ├── index.html                # English home page; ml/ is the Malayalam one. Keep the two in step
+│   ├── malayalam-screenplay-format/ # Guide to the two script layouts
+│   ├── scriptty.js               # App code used on the site. Built by `npm run site`; never edit by hand
 │   └── downloads.json            # Auto-updated on each release
+├── scripts/site/                 # What goes into docs/scriptty.js
 ├── .github/workflows/            # CI: cross-platform build + release tagging
 ├── .claude/                      # Claude Code configuration
 │   ├── CLAUDE.md                 # This file

@@ -22,3 +22,6 @@ docs/downloads.json
 
 # Local-only Claude Code state — never tracked, per-developer.
 .claude/settings.local.json
+
+# Built from the app's own code by `npm run site`
+docs/scriptty.js

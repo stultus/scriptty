@@ -3,22 +3,24 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-		<meta name="theme-color" content="#0b1d5b" />
-		<meta name="color-scheme" content="light" />
-
-		<title>Scriptty: free screenwriting app for Malayalam and English</title>
+		<title>Scriptty: free screenwriting software for Malayalam and English</title>
 		<meta
 			name="description"
-			content="Write screenplays in Malayalam and English on Mac, Windows or Linux. Built-in Malayalam typing, Hollywood and Indian two-column PDFs, scene cards for the shoot. Free, open source and works offline."
+			content="Write screenplays in Malayalam and English on Mac, Windows or Linux. Malayalam typing is built in, with Hollywood and Indian two-column PDFs. Free and offline."
 		/>
 		<meta name="author" content="Hrishikesh Bhaskaran" />
 		<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+		<meta name="theme-color" content="#e8eefb" />
+		<meta name="color-scheme" content="light" />
 		<link rel="canonical" href="https://stultus.in/scriptty/" />
+		<link rel="alternate" hreflang="en" href="https://stultus.in/scriptty/" />
+		<link rel="alternate" hreflang="ml" href="https://stultus.in/scriptty/ml/" />
+		<link rel="alternate" hreflang="x-default" href="https://stultus.in/scriptty/" />
 
-		<meta property="og:title" content="Scriptty: write your film in Malayalam and English" />
+		<meta property="og:title" content="Write your film in Malayalam and English" />
 		<meta
 			property="og:description"
-			content="A free screenwriting app with Malayalam typing built in. Mac, Windows and Linux."
+			content="A free screenwriting app with Malayalam typing built in. For Mac, Windows and Linux."
 		/>
 		<meta property="og:type" content="website" />
 		<meta property="og:url" content="https://stultus.in/scriptty/" />
@@ -28,21 +30,15 @@
 		<meta property="og:image:height" content="630" />
 		<meta
 			property="og:image:alt"
-			content="Line drawing of a Kerala tea shop on a rainy night, with the last bus driving away"
+			content="Front page of a script called അവസാന ബസ്, with a pattern of blue shapes, beside the Scriptty logo"
 		/>
 		<meta property="og:locale" content="en_IN" />
 		<meta property="og:locale:alternate" content="ml_IN" />
 		<meta name="twitter:card" content="summary_large_image" />
-		<meta name="twitter:title" content="Scriptty: write your film in Malayalam and English" />
-		<meta
-			name="twitter:description"
-			content="A free screenwriting app with Malayalam typing built in. Mac, Windows and Linux."
-		/>
-		<meta name="twitter:image" content="https://stultus.in/scriptty/img/share.png" />
 
 		<link rel="icon" type="image/png" sizes="512x512" href="app-icon.png" />
 		<link rel="apple-touch-icon" href="app-icon.png" />
-		<link rel="preload" href="fonts/Nupuram-Bold.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="fonts/Manjari-Bold.woff2" as="font" type="font/woff2" crossorigin />
 		<link
 			rel="preload"
 			href="fonts/Manjari-Regular.woff2"
@@ -51,6 +47,7 @@
 			crossorigin
 		/>
 		<link rel="stylesheet" href="style.css" />
+		<script type="module" src="site.js"></script>
 
 		<script type="application/ld+json">
 			{
@@ -60,11 +57,15 @@
 						"@type": "SoftwareApplication",
 						"@id": "https://stultus.in/scriptty/#software",
 						"name": "Scriptty",
-						"alternateName": "Scriptty Screenwriting App",
-						"description": "Free screenwriting app for Malayalam and English, with built-in Malayalam typing, Hollywood and Indian two-column PDFs, and scene cards for planning the shoot.",
+						"description": "Write screenplays in Malayalam and English on Mac, Windows or Linux. Malayalam typing is built in, with Hollywood and Indian two-column PDFs. Free and offline.",
 						"url": "https://stultus.in/scriptty/",
-						"applicationCategory": "WritingApplication",
-						"applicationSubCategory": "Screenwriting Software",
+						"image": "https://stultus.in/scriptty/app-icon.png",
+						"screenshot": [
+							"https://stultus.in/scriptty/img/writing-2400.webp",
+							"https://stultus.in/scriptty/img/cards-2400.webp"
+						],
+						"applicationCategory": "MultimediaApplication",
+						"applicationSubCategory": "Screenwriting software",
 						"operatingSystem": "macOS, Windows, Linux",
 						"downloadUrl": "https://github.com/stultus/scriptty/releases/latest",
 						"inLanguage": ["en", "ml"],
@@ -73,22 +74,23 @@
 						"offers": {
 							"@type": "Offer",
 							"price": "0",
-							"priceCurrency": "USD"
+							"priceCurrency": "INR"
 						},
 						"author": {
 							"@id": "https://stultus.in/scriptty/#author"
 						},
 						"featureList": [
-							"Hollywood single-column screenplay format",
-							"Indian two-column screenplay format export",
-							"Built-in Malayalam input (Mozhi phonetic, Inscript 1, Inscript 2)",
-							"Mixed Malayalam and English script on the same line",
-							"Production breakdown scene cards",
-							"Daily shoot list PDF with industry-standard page eighths",
-							"Web series support with multi-episode files",
-							"Autosave with crash recovery",
-							"Paste plain text and convert to screenplay",
+							"Built-in Malayalam typing: Mozhi, Inscript 1 and Inscript 2",
+							"Malayalam and English on the same line",
+							"Hollywood one-column and Indian two-column PDF export",
+							"Designed front pages for exported scripts",
+							"Scene cards with locations, shoot dates and notes",
+							"Daily shoot list PDF",
+							"Idea, synopsis, treatment and narrative pages",
+							"Web series with many episodes in one file",
 							"Final Draft and Fountain import",
+							"Fountain and plain text export",
+							"Crash recovery",
 							"Works offline"
 						]
 					},
@@ -96,18 +98,19 @@
 						"@type": "Person",
 						"@id": "https://stultus.in/scriptty/#author",
 						"name": "Hrishikesh Bhaskaran",
-						"url": "https://github.com/stultus"
+						"url": "https://stultus.in/",
+						"sameAs": ["https://github.com/stultus"]
 					},
 					{
 						"@type": "WebSite",
 						"@id": "https://stultus.in/scriptty/#website",
 						"url": "https://stultus.in/scriptty/",
 						"name": "Scriptty",
-						"description": "Offline screenwriting for Malayalam and English writers",
+						"description": "Free screenwriting software for Malayalam and English",
 						"publisher": {
 							"@id": "https://stultus.in/scriptty/#author"
 						},
-						"inLanguage": "en"
+						"inLanguage": ["en", "ml"]
 					},
 					{
 						"@type": "FAQPage",
@@ -131,10 +134,34 @@
 							},
 							{
 								"@type": "Question",
-								"name": "Which Malayalam keyboards does it have?",
+								"name": "How do I type Malayalam in it?",
 								"acceptedAnswer": {
 									"@type": "Answer",
-									"text": "Mozhi, Inscript 1 and Inscript 2. You don’t need to set up anything in Mac, Windows or Linux."
+									"text": "Press Ctrl and Space, then type the way the word sounds: mazha becomes മഴ. This is the Mozhi layout. Inscript 1 and Inscript 2 are there too. You don’t need to set up a keyboard on your computer."
+								}
+							},
+							{
+								"@type": "Question",
+								"name": "Can I open my Final Draft scripts?",
+								"acceptedAnswer": {
+									"@type": "Answer",
+									"text": "Yes. Scriptty opens .fdx files from Final Draft and .fountain files. To move a script to another app, export it as Fountain, which most screenwriting apps can open."
+								}
+							},
+							{
+								"@type": "Question",
+								"name": "Does it make the two-column format used in India?",
+								"acceptedAnswer": {
+									"@type": "Answer",
+									"text": "Yes. When you export a PDF, choose Hollywood for one column or Indian for action on the left and dialogue on the right. You can print the same script both ways."
+								}
+							},
+							{
+								"@type": "Question",
+								"name": "Can I use it only in English?",
+								"acceptedAnswer": {
+									"@type": "Answer",
+									"text": "Yes. You can write a whole script in English and never switch to Malayalam."
 								}
 							},
 							{
@@ -142,7 +169,7 @@
 								"name": "Which computers does it run on?",
 								"acceptedAnswer": {
 									"@type": "Answer",
-									"text": "Macs with Apple silicon or Intel, Windows PCs, and Linux with a .deb package or an AppImage."
+									"text": "Macs with Apple silicon or Intel, Windows PCs, and Linux with a .deb, an .rpm or an AppImage. It does not run on phones or tablets."
 								}
 							}
 						]
@@ -151,362 +178,403 @@
 			}
 		</script>
 
-		<!-- ─── GOOGLE ANALYTICS 4 ───
-       Per-platform download click tracking is wired up via the
-       gtag('event', 'download', ...) call inside the download-button
-       renderer at the bottom of this file. anonymize_ip masks IPs
-       before logging. The app itself stays uninstrumented — only this
-       marketing site reports anything, which honors the offline-first
-       promise users made decisions on. -->
+		<!-- Google Analytics 4. Clicks on installer links are sent as `download` from
+		     site.js. Visitors in the EEA, the UK and Switzerland have not been asked
+		     for consent, so no cookies are set for them. Only this website is
+		     measured; the app reports nothing. Search Console is verified by a DNS
+		     record on stultus.in, not by a tag here. -->
 		<script async src="https://www.googletagmanager.com/gtag/js?id=G-W743J3SS60"></script>
 		<script>
 			window.dataLayer = window.dataLayer || [];
 			function gtag() {
 				dataLayer.push(arguments);
 			}
+			gtag('consent', 'default', {
+				ad_storage: 'denied',
+				ad_user_data: 'denied',
+				ad_personalization: 'denied',
+				analytics_storage: 'denied',
+				region: [
+					'AT',
+					'BE',
+					'BG',
+					'HR',
+					'CY',
+					'CZ',
+					'DK',
+					'EE',
+					'FI',
+					'FR',
+					'DE',
+					'GR',
+					'HU',
+					'IE',
+					'IT',
+					'LV',
+					'LT',
+					'LU',
+					'MT',
+					'NL',
+					'PL',
+					'PT',
+					'RO',
+					'SK',
+					'SI',
+					'ES',
+					'SE',
+					'IS',
+					'LI',
+					'NO',
+					'GB',
+					'CH'
+				]
+			});
 			gtag('js', new Date());
 			gtag('config', 'G-W743J3SS60', { anonymize_ip: true, send_page_view: true });
 		</script>
 	</head>
 	<body>
 		<a class="skip" href="#main">Skip to content</a>
-
-		<!-- Drawing parts shared by the night and morning scenes. They take their
-		     line colour from currentColor and their fill from the scene's --bg. -->
-		<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
-			<symbol id="logo" viewBox="170 196 690 634">
-				<path
-					d="M181 411.648L760.922 213.416C776.022 208.281 792.379 217.645 797.052 232.892C801.523 247.477 793.612 262.977 779.176 267.915L240.502 452.197C218.084 459.866 203.786 481.833 205.851 505.433L228.524 764.541C231.609 799.8 268.634 821.924 301.72 809.339C364.333 785.522 459.246 753.717 534.449 747.138C610.317 740.502 711.913 755.535 778.863 768.086C813.514 774.582 845.87 746.431 842.797 711.317L822.344 477.571C819.381 443.707 784.977 421.691 752.657 432.241C685.781 454.071 579.73 485.301 501.326 492.3C415.805 499.934 333.323 508.282 269.234 492.217"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="26"
-					stroke-linecap="round"
-				/>
-			</symbol>
-
-			<g id="palm">
-				<path d="M0 0C-4-70 6-150 34-222M14 0C12-70 20-146 42-216" />
-				<path d="M38-222C10-262-34-266-66-236C-34-246-4-242 38-222Z" />
-				<path d="M38-222C2-236-42-216-56-176C-30-204 0-216 38-222Z" />
-				<path d="M38-222C36-264 66-296 106-292C76-276 54-256 38-222Z" />
-				<path d="M38-222C66-256 114-254 138-220C106-234 74-234 38-222Z" />
-				<path d="M38-222C74-226 108-200 112-160C94-190 70-210 38-222Z" />
-				<circle cx="32" cy="-210" r="7" />
-				<circle cx="48" cy="-208" r="7" />
-			</g>
-
-			<g id="shop">
-				<!-- back wall and shelf -->
-				<path class="fill" d="M112 440V190H512V440" />
-				<path d="M250 262H486" />
-				<path
-					d="M268 262V232Q268 226 274 226H292Q298 226 298 232V262M274 226V218H292V226M312 262V232Q312 226 318 226H336Q342 226 342 232V262M318 226V218H336V226M356 262V232Q356 226 362 226H380Q386 226 386 232V262M362 226V218H380V226"
-				/>
-				<path d="M412 262V240H470V262M412 251H470" />
-				<!-- bananas -->
-				<path d="M150 178V206" />
-				<path
-					class="fill"
-					d="M146 206C128 210 116 226 118 246C122 252 128 250 130 244C132 230 138 220 148 214ZM154 206C172 210 184 226 182 246C178 252 172 250 170 244C168 230 162 220 152 214ZM144 208C132 222 130 242 136 260C141 265 147 262 147 256C143 240 145 226 150 212ZM156 208C168 222 170 242 164 260C159 265 153 262 153 256C157 240 155 226 150 212Z"
-				/>
-				<!-- counter -->
-				<path class="fill" d="M92 440L100 346Q101 336 111 336H398Q408 336 409 346L417 440Z" />
-				<path d="M96 372H412" />
-				<!-- boiler -->
-				<path
-					class="fill"
-					d="M306 336V290Q306 270 334 270Q362 270 362 290V336ZM322 270Q322 256 334 256Q346 256 346 270M306 304H362M362 318H376V326"
-				/>
-				<!-- glasses -->
-				<path
-					d="M196 336L193 312H213L210 336M226 336L223 312H243L240 336M194 320H212M224 320H242"
-				/>
-				<!-- posts and roof -->
-				<path class="fill" d="M100 440V176H112V440M512 440V176H524V440" />
-				<path
-					class="fill"
-					d="M52 196C46 196 44 190 48 185L106 98Q111 90 121 89C240 76 390 76 508 89Q518 90 523 98L584 184C588 190 585 196 578 195C410 176 220 178 52 196Z"
-				/>
-				<path
-					d="M132 88L92 191M196 82L172 184M262 80L252 181M330 79L334 180M396 81L416 183M460 85L498 187M82 140C220 126 412 126 552 139"
-				/>
-				<!-- bench -->
-				<path d="M560 392H742M578 392L572 440M724 392L730 440M574 418H728" />
-			</g>
-
-			<g id="bus">
-				<path
-					class="fill"
-					d="M20 402V226Q20 196 50 194C150 186 290 186 384 194Q408 196 414 220L432 318Q434 326 434 336V402Q434 412 424 412H30Q20 412 20 402Z"
-				/>
-				<path
-					d="M44 230H86V290H44ZM100 230H142V290H100ZM156 230H198V290H156ZM212 230H254V290H212ZM268 230H310V290H268Z"
-				/>
-				<path d="M44 260H310M20 318H326M20 336H326M326 412V226H374V412M326 318H374" />
-				<path d="M388 226H396Q402 226 404 234L418 304H388Z" />
-				<path d="M60 191V180H330V191" />
-				<circle class="fill" cx="106" cy="412" r="30" />
-				<circle cx="106" cy="412" r="11" />
-				<circle class="fill" cx="290" cy="412" r="30" />
-				<circle cx="290" cy="412" r="11" />
-			</g>
-		</svg>
-
-		<header class="night top">
-			<div class="wrap bar">
-				<a href="#download" class="brand">
-					<svg class="mark" aria-hidden="true"><use href="#logo" /></svg>
-					Scriptty
-				</a>
-				<nav aria-label="Main">
-					<a href="#features">Features</a>
-					<a href="#guide">Shortcuts</a>
-					<a href="#questions">Questions</a>
-					<a href="https://github.com/stultus/scriptty">GitHub</a>
-				</nav>
-			</div>
-		</header>
-
 		<main id="main">
-			<section class="night hero" id="download" aria-labelledby="title">
-				<div class="wrap hero-text">
-					<h1 id="title">Write your film in Malayalam and English</h1>
-					<p class="lead">
-						Scriptty is a free screenwriting app with Malayalam typing built in. It formats the
-						script while you write.
-					</p>
-					<div class="get" data-downloads>
-						<a
-							class="btn"
-							href="https://github.com/stultus/scriptty/releases/latest"
-							data-download-platform="fallback"
-							>Download Scriptty</a
-						>
+			<div class="field">
+				<header>
+					<div class="wrap bar">
+						<a href="./" class="logo" aria-label="Scriptty"
+							><svg viewBox="0 0 5434.7 1297.2" aria-hidden="true">
+								<path
+									transform="translate(-243 -289.5) scale(1.5)"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="32"
+									stroke-linecap="round"
+									d="M181 411.648L760.922 213.416C776.022 208.281 792.379 217.645 797.052 232.892C801.523 247.477 793.612 262.977 779.176 267.915L240.502 452.197C218.084 459.866 203.786 481.833 205.851 505.433L228.524 764.541C231.609 799.8 268.634 821.924 301.72 809.339C364.333 785.522 459.246 753.717 534.449 747.138C610.317 740.502 711.913 755.535 778.863 768.086C813.514 774.582 845.87 746.431 842.797 711.317L822.344 477.571C819.381 443.707 784.977 421.691 752.657 432.241C685.781 454.071 579.73 485.301 501.326 492.3C415.805 499.934 333.323 508.282 269.234 492.217"
+								/>
+								<path
+									transform="translate(1238.7 912)"
+									fill="currentColor"
+									d="M40 -72Q34 -77 41.5 -95Q49 -113 65 -133Q82 -153 98 -163Q114 -173 120 -168Q182 -116 246.5 -89Q311 -62 369 -57Q427 -52 472.5 -67.5Q518 -83 543 -116Q568 -149 564 -197Q562 -226 539.5 -248Q517 -270 482 -286.5Q447 -303 406.5 -316Q366 -329 327 -340Q262 -359 204.5 -394Q147 -429 110 -480Q73 -531 68 -596Q63 -659 85.5 -711.5Q108 -764 151.5 -802Q195 -840 252 -859.5Q309 -879 373 -877Q437 -875 501 -848Q565 -821 621 -764Q627 -759 618 -742Q609 -725 591 -706Q572 -688 555 -679Q538 -670 533 -676Q485 -724 431 -745Q377 -766 326.5 -764Q276 -762 236 -741.5Q196 -721 173.5 -685.5Q151 -650 155 -604Q158 -571 177 -548Q196 -525 226 -509Q256 -493 291.5 -481.5Q327 -470 361 -460Q414 -445 464.5 -423Q515 -401 556 -369.5Q597 -338 622.5 -297Q648 -256 652 -203Q656 -143 632 -94Q608 -45 562 -10.5Q516 24 455 39.5Q394 55 324 50Q254 45 181.5 15Q109 -15 40 -72ZM1210 -458Q1215 -451 1202 -437Q1189 -423 1166 -410Q1144 -397 1125 -392.5Q1106 -388 1102 -395Q1088 -419 1065 -431.5Q1042 -444 1014.5 -446.5Q987 -449 959 -442Q904 -427 866.5 -388Q829 -349 814.5 -296.5Q800 -244 814 -189Q822 -160 844 -140.5Q866 -121 895.5 -110Q925 -99 955 -92Q992 -85 1028.5 -90.5Q1065 -96 1096 -114.5Q1127 -133 1145 -165Q1149 -172 1167.5 -168Q1186 -164 1208 -150Q1231 -137 1244 -123Q1257 -109 1253 -102Q1221 -47 1169 -13Q1117 21 1055 32Q993 43 930 30Q881 19 840.5 -8.5Q800 -36 771.5 -76.5Q743 -117 730 -166Q713 -230 718.5 -293.5Q724 -357 750 -412Q776 -467 820.5 -506.5Q865 -546 926 -562Q981 -577 1036 -570Q1091 -563 1136.5 -535Q1182 -507 1210 -458ZM1320 -502Q1316 -509 1329 -523Q1342 -537 1364 -550Q1387 -564 1405.5 -568Q1424 -572 1428 -565Q1448 -531 1458.5 -494.5Q1469 -458 1473.5 -420.5Q1478 -383 1479 -344Q1480 -305 1480 -267Q1480 -200 1489.5 -133.5Q1499 -67 1499 0Q1499 8 1480.5 14Q1462 20 1436 20Q1411 20 1392.5 14Q1374 8 1374 0Q1374 -67 1383.5 -133.5Q1393 -200 1393 -267Q1393 -309 1383.5 -349Q1374 -389 1357.5 -427.5Q1341 -466 1320 -502ZM1499 0Q1499 8 1480.5 14Q1462 20 1436 20Q1411 20 1392.5 14Q1374 8 1374 0Q1374 -88 1394.5 -173.5Q1415 -259 1450 -339Q1476 -398 1510 -449.5Q1544 -501 1583 -536Q1622 -571 1664.5 -579.5Q1707 -588 1750 -560Q1758 -556 1752 -537.5Q1746 -519 1732 -497Q1718 -475 1703.5 -463.5Q1689 -452 1682 -456Q1657 -472 1636 -463.5Q1615 -455 1596.5 -430Q1578 -405 1562 -371.5Q1546 -338 1531 -304Q1515 -268 1508.5 -216.5Q1502 -165 1500.5 -108.5Q1499 -52 1499 0ZM1839 -546Q1841 -554 1860.5 -556Q1880 -558 1905 -553Q1930 -548 1947 -538.5Q1964 -529 1962 -521Q1956 -489 1948 -450.5Q1940 -412 1933.5 -375Q1927 -338 1922.5 -309Q1918 -280 1918 -267Q1918 -205 1934 -145Q1950 -85 1981 -31Q1986 -24 1973 -10Q1960 4 1937 17Q1915 30 1896.5 34Q1878 38 1873 31Q1852 -6 1843 -56Q1834 -106 1832 -161Q1830 -216 1830 -267Q1830 -302 1830 -343Q1830 -384 1831 -424Q1832 -464 1834 -496.5Q1836 -529 1839 -546ZM1994 -709Q1994 -670 1967 -643Q1940 -616 1901 -616Q1861 -616 1834 -643Q1807 -672 1807 -709Q1807 -747 1834 -776Q1863 -803 1901 -803Q1938 -803 1967 -776Q1994 -749 1994 -709ZM2060 -502Q2056 -509 2069 -523Q2082 -537 2104 -550Q2127 -564 2145.5 -568Q2164 -572 2168 -565Q2184 -538 2193.5 -499.5Q2203 -461 2208.5 -416Q2214 -371 2216.5 -322.5Q2219 -274 2219.5 -225.5Q2220 -177 2220 -133Q2220 -72 2222.5 -10.5Q2225 51 2229.5 112Q2234 173 2239 235Q2240 242 2222 250Q2204 258 2178 260Q2153 262 2134 257.5Q2115 253 2114 245Q2109 182 2114 119Q2119 56 2126 -7Q2133 -70 2133 -133Q2133 -181 2130.5 -229Q2128 -277 2120.5 -324Q2113 -371 2098.5 -415.5Q2084 -460 2060 -502ZM2220 -55Q2217 -41 2202.5 -33Q2188 -25 2170 -28Q2153 -31 2142 -43.5Q2131 -56 2133 -70Q2147 -146 2165.5 -221Q2184 -296 2210 -362.5Q2236 -429 2273 -478.5Q2310 -528 2360.5 -553Q2411 -578 2477 -570Q2531 -563 2572 -531Q2613 -499 2639.5 -451Q2666 -403 2676 -348Q2689 -274 2674.5 -204.5Q2660 -135 2622.5 -80Q2585 -25 2530 6.5Q2475 38 2406 36Q2369 35 2332 17Q2295 -1 2260 -28Q2225 -55 2193 -82Q2182 -92 2182.5 -108.5Q2183 -125 2194 -138Q2206 -152 2222 -155.5Q2238 -159 2249 -149Q2283 -121 2324.5 -106Q2366 -91 2410 -89Q2455 -88 2491.5 -108Q2528 -128 2553 -162.5Q2578 -197 2588 -241.5Q2598 -286 2589 -333Q2582 -379 2545 -409.5Q2508 -440 2461 -446Q2410 -452 2374 -432Q2338 -412 2312.5 -373Q2287 -334 2270 -281.5Q2253 -229 2241.5 -171Q2230 -113 2220 -55ZM2829 -749Q2828 -757 2845 -766Q2862 -775 2887 -779Q2913 -784 2932 -781.5Q2951 -779 2952 -771Q2958 -740 2958 -687Q2958 -634 2954 -569.5Q2950 -505 2944.5 -439Q2939 -373 2934 -316Q2930 -271 2930 -226Q2930 -181 2938 -144.5Q2946 -108 2966.5 -85.5Q2987 -63 3024 -63Q3045 -63 3059 -76Q3073 -89 3082.5 -109Q3092 -129 3097 -150Q3099 -158 3118.5 -158.5Q3138 -159 3163 -152Q3188 -145 3204 -135Q3220 -125 3218 -117Q3205 -69 3178 -28Q3151 13 3112 37.5Q3073 62 3024 62Q2966 62 2928.5 28.5Q2891 -5 2871 -61Q2851 -117 2846 -185.5Q2841 -254 2847 -324Q2857 -431 2852.5 -537.5Q2848 -644 2829 -749ZM3185 -749Q3184 -757 3201 -766Q3218 -775 3243 -779Q3269 -784 3288 -781.5Q3307 -779 3308 -771Q3314 -740 3313.5 -687Q3313 -634 3309.5 -569.5Q3306 -505 3300.5 -439Q3295 -373 3290 -316Q3286 -271 3286 -226Q3286 -181 3294 -144.5Q3302 -108 3322.5 -85.5Q3343 -63 3380 -63Q3401 -63 3415 -76Q3429 -89 3438 -109Q3447 -129 3453 -150Q3455 -158 3474 -158.5Q3493 -159 3518 -152Q3544 -145 3559.5 -135Q3575 -125 3573 -117Q3561 -69 3533.5 -28Q3506 13 3467 37.5Q3428 62 3380 62Q3321 62 3283.5 28.5Q3246 -5 3226.5 -61Q3207 -117 3202 -185.5Q3197 -254 3203 -324Q3212 -431 3208 -537.5Q3204 -644 3185 -749ZM2768 -472Q2761 -471 2752 -488Q2743 -505 2738 -530Q2734 -556 2736.5 -575Q2739 -594 2747 -595Q2923 -626 3102.5 -617Q3282 -608 3458 -576Q3473 -574 3481 -559.5Q3489 -545 3485 -527Q3482 -509 3469.5 -498.5Q3457 -488 3443 -490Q3276 -520 3106 -510.5Q2936 -501 2768 -472ZM3634 -517Q3632 -525 3648 -535Q3664 -545 3689 -552Q3714 -559 3733.5 -558.5Q3753 -558 3754 -550Q3757 -541 3756 -511Q3755 -481 3752 -440.5Q3749 -400 3745.5 -358Q3742 -316 3739 -282Q3736 -252 3738 -222.5Q3740 -193 3748.5 -165.5Q3757 -138 3773 -116.5Q3789 -95 3814 -81Q3846 -64 3875.5 -71.5Q3905 -79 3932.5 -103.5Q3960 -128 3984 -162Q4008 -196 4028 -233Q4056 -283 4069.5 -339.5Q4083 -396 4087 -454Q4089 -468 4102.5 -477.5Q4116 -487 4134 -485Q4152 -484 4164 -472.5Q4176 -461 4175 -447Q4170 -380 4153.5 -315Q4137 -250 4105 -191Q4074 -134 4034 -82.5Q3994 -31 3948.5 3.5Q3903 38 3854 47.5Q3805 57 3755 30Q3715 9 3692.5 -26Q3670 -61 3660 -104.5Q3650 -148 3649 -195.5Q3648 -243 3652 -290Q3657 -347 3652.5 -404.5Q3648 -462 3634 -517ZM4072 -544Q4074 -552 4093 -555Q4112 -558 4137 -553Q4163 -549 4180 -539.5Q4197 -530 4196 -522Q4183 -446 4176.5 -369.5Q4170 -293 4178 -216Q4185 -146 4189.5 -73.5Q4194 -1 4188.5 68Q4183 137 4160 198Q4137 259 4089 307Q4040 356 3977.5 374Q3915 392 3851 381Q3787 370 3731.5 332Q3676 294 3640 231Q3636 224 3649 210Q3662 196 3684 183Q3707 170 3725.5 165.5Q3744 161 3748 169Q3769 205 3800.5 227Q3832 249 3868 256.5Q3904 264 3939 254.5Q3974 245 4001 218Q4042 178 4063 128Q4084 78 4092 22.5Q4100 -33 4098 -91.5Q4096 -150 4090 -207Q4086 -249 4081.5 -299Q4077 -349 4073.5 -397.5Q4070 -446 4069.5 -484.5Q4069 -523 4072 -544Z"
+								/></svg
+						></a>
+						<nav aria-label="Main">
+							<a href="#writing" class="wide-only">Features</a
+							><a href="malayalam-screenplay-format/" class="wide-only">Script formats</a
+							><a href="#questions">Questions</a><a href="ml/" lang="ml" hreflang="ml">മലയാളം</a>
+						</nav>
 					</div>
-					<p class="small" id="whats-new">
-						<span id="version-label"></span>
-						<a href="https://github.com/stultus/scriptty/releases/latest" data-release-link
-							>See what’s new</a
+				</header>
+				<section class="wrap hero" id="download" aria-labelledby="title">
+					<div>
+						<h1 id="title">Write your film in Malayalam and English</h1>
+						<p class="lead">
+							Scriptty is a free screenwriting app with Malayalam typing built in. It formats the
+							script while you write, and gives it a front page like this one.
+						</p>
+						<div class="get" data-downloads>
+							<a
+								class="btn"
+								href="https://github.com/stultus/scriptty/releases/latest"
+								data-download-platform="fallback"
+								>Download Scriptty</a
+							>
+						</div>
+						<p class="small">
+							<span id="version-label"></span>
+							<a href="https://github.com/stultus/scriptty/releases/latest" data-release-link
+								>See what’s new</a
+							>
+						</p>
+					</div>
+					<div class="maker">
+						<svg
+							class="page"
+							id="page"
+							viewBox="0 0 595 842"
+							role="img"
+							aria-label="Front page of a script called അവസാന ബസ്"
+							data-author="അനു തോമസ്"
 						>
-					</p>
+							<image href="img/front-shapes.svg" width="595" height="842" />
+							<text x="48.0" y="778.5" font-size="9" font-weight="400" fill="#5c6170">
+								Written by
+							</text>
+							<text x="48.0" y="795.0" font-size="13.5" font-weight="700" fill="#16181d">
+								അനു തോമസ്
+							</text>
+							<text x="220.3" y="778.5" font-size="9" font-weight="400" fill="#5c6170">
+								Screenplay
+							</text>
+							<text x="220.3" y="795.0" font-size="13.5" font-weight="700" fill="#16181d">
+								Draft 1
+							</text>
+							<text x="43.0" y="574.0" font-size="100" font-weight="700" fill="#16181d">അവസാന</text>
+							<text x="43.0" y="704.0" font-size="100" font-weight="700" fill="#16181d">ബസ്</text>
+						</svg>
+						<form id="maker">
+							<label for="name">What is your film called?</label>
+							<div class="name">
+								<input
+									id="name"
+									type="text"
+									maxlength="60"
+									placeholder="Type mazha for മഴ"
+									autocomplete="off"
+									autocorrect="off"
+									autocapitalize="off"
+									spellcheck="false"
+									enterkeyhint="done"
+								/><button
+									type="button"
+									class="lang"
+									id="name-lang"
+									aria-pressed="true"
+									aria-label="Switch between Malayalam and English typing"
+								>
+									മലയാളം
+								</button>
+							</div>
+							<button class="again">Surprise me with another page</button>
+						</form>
+					</div>
+				</section>
+				<div class="ribbon" id="ribbon">
+					<svg preserveAspectRatio="none" aria-hidden="true" viewBox="0 444 595 12">
+						<rect x="0.00" y="444" width="136.21" height="12" fill="#0b1d5b" />
+						<rect x="138.21" y="444" width="70.00" height="12" fill="#0b1d5b" />
+						<rect x="210.21" y="444" width="49.19" height="12" fill="#0b1d5b" />
+						<rect x="261.39" y="444" width="77.56" height="12" fill="#0b1d5b" />
+						<rect x="340.96" y="444" width="22.70" height="12" fill="#f8a894" />
+						<rect x="365.66" y="444" width="70.00" height="12" fill="#f2603c" />
+						<rect x="437.66" y="444" width="28.38" height="12" fill="#f2603c" />
+						<rect x="468.03" y="444" width="71.89" height="12" fill="#717ca0" />
+						<rect x="541.92" y="444" width="22.70" height="12" fill="#0b1d5b" />
+						<rect x="566.62" y="444" width="28.38" height="12" fill="#0b1d5b" />
+					</svg>
 				</div>
-
-				<svg
-					class="scene"
-					viewBox="0 0 1440 500"
-					preserveAspectRatio="xMinYMax slice"
-					role="img"
-					aria-label="A tea shop on a rainy night. A man sits on the bench outside with a glass of tea as the last bus drives away."
-				>
-					<g class="line faint">
-						<use href="#palm" transform="translate(752 440) scale(1.12)" />
-						<use href="#palm" transform="translate(890 440) scale(.76)" />
-						<path d="M0 64C240 128 560 128 812 74C1010 128 1240 128 1440 62" />
-						<path d="M812 440V52M782 74H842M790 92H834" />
-					</g>
-					<g class="line rain">
-						<path d="M30-20L-50 460M850-20L770 460M1150-20L1070 460M1470-20L1390 460" />
-						<path d="M640-20L560 460M930-20L850 460M1230-20L1150 460M1540-20L1460 460" />
-						<path d="M700-20L620 460M1000-20L920 460M1310-20L1230 460" />
-						<path d="M780-20L700 460M1080-20L1000 460M1390-20L1310 460" />
-					</g>
-					<g class="line">
-						<use href="#shop" />
-						<use href="#bus" x="960" />
-						<path d="M0 440H1440" />
-						<path
-							class="faint"
-							d="M60 474H180M300 474H420M540 474H660M780 474H900M1020 474H1140M1260 474H1380"
+			</div>
+			<section class="part" id="writing" aria-labelledby="w-title">
+				<div class="wrap">
+					<div class="head">
+						<h2 id="w-title">A plain page to write on</h2>
+						<div>
+							<p>
+								Enter and Tab move you from action to character to dialogue, and Scriptty sets each
+								one the way a script should look. It numbers the scenes and remembers your
+								characters’ names.
+							</p>
+						</div>
+					</div>
+					<div class="slide">
+						<img
+							class="shot"
+							src="img/writing-1200.webp"
+							srcset="img/writing-1200.webp 1200w, img/writing-2400.webp 2400w"
+							sizes="(max-width: 800px) 780px, (max-width: 1290px) calc(100vw - 48px), 1240px"
+							width="2400"
+							height="1433"
+							loading="lazy"
+							decoding="async"
+							alt="Scriptty’s writing view: the list of scenes on the left, the script page in the middle and notes for each scene on the right"
 						/>
-					</g>
-					<!-- the bulb over the counter -->
-					<circle class="glow" cx="444" cy="286" r="78" />
-					<g class="swing">
-						<path class="line" d="M444 184V262" />
-						<path
-							class="bulb"
-							d="M436 262H452V272C466 278 468 302 444 304C420 302 422 278 436 272Z"
-						/>
-					</g>
-					<path class="lamp" d="M982 344V366" />
-					<!-- man with tea, watching the bus go -->
-					<g class="line">
-						<path
-							class="fill"
-							d="M628 392C620 360 626 326 646 312Q660 304 670 316C680 334 678 360 676 374L716 376Q726 378 726 388L722 436H740M628 392H700L698 436H716"
-						/>
-						<circle class="fill" cx="662" cy="284" r="20" />
-						<path d="M644 278C646 262 674 256 682 274C670 276 656 274 644 278Z" />
-						<path d="M650 330C652 352 668 360 702 344" />
-						<path class="fill" d="M702 350L699 328H717L714 350Z" />
-					</g>
-				</svg>
+					</div>
+					<dl class="keys">
+						<div>
+							<dt><kbd>Enter</kbd></dt>
+							<dd>Next part of the script</dd>
+						</div>
+						<div>
+							<dt><kbd>Tab</kbd></dt>
+							<dd>From action to a character</dd>
+						</div>
+						<div>
+							<dt><kbd>Shift</kbd> <kbd>Enter</kbd></dt>
+							<dd>New scene</dd>
+						</div>
+						<div>
+							<dt><kbd>Ctrl</kbd> <kbd>Space</kbd></dt>
+							<dd>Malayalam or English</dd>
+						</div>
+						<div>
+							<dt><kbd>Cmd</kbd> <kbd>K</kbd></dt>
+							<dd>Find a scene or command</dd>
+						</div>
+					</dl>
+				</div>
 			</section>
-
-			<section class="wrap try" id="features" aria-labelledby="try-title">
-				<div class="copy">
-					<h2 id="try-title">Type Malayalam the way it sounds</h2>
-					<p>
-						No keyboard to install. Type Malayalam words in English letters, and press
-						<kbd>Ctrl</kbd> <kbd>Space</kbd> to switch back to English in the middle of a line.
-						Inscript keyboards are built in too.
-					</p>
-					<p>Rameesh has just missed the last bus. Type what he says, or pick a line:</p>
-					<div class="lines">
-						<button type="button" data-line="oru chaaya."><b>oru chaaya.</b> One tea.</button>
-						<button type="button" data-line="bas pOyi."><b>bas pOyi.</b> The bus has gone.</button>
-						<button type="button" data-line="mazha maaRum.">
-							<b>mazha maaRum.</b> The rain will stop.
+			<section class="part day" id="typing" aria-labelledby="try-title">
+				<div class="wrap try">
+					<div>
+						<h2 id="try-title">Type Malayalam the way it sounds</h2>
+						<p>
+							Write Malayalam words in English letters. Press <kbd>Ctrl</kbd> <kbd>Space</kbd> to
+							change language in the middle of a line. Inscript keyboards are built in too.
+						</p>
+						<p>രമേഷ് has just missed the last bus. Type what he says, or pick a line:</p>
+						<div class="lines">
+							<button type="button" data-line="oru chaaya.">
+								<b>oru chaaya.</b> <span>One tea.</span></button
+							><button type="button" data-line="bas pOyi.">
+								<b>bas pOyi.</b> <span>The bus has gone.</span></button
+							><button type="button" data-line="mazha maaRum.">
+								<b>mazha maaRum.</b> <span>The rain will stop.</span>
+							</button>
+						</div>
+					</div>
+					<div class="sheet">
+						<p class="slug">
+							<span>1</span>EXT. <span lang="ml" style="color: inherit; margin: 0">ചായക്കട</span> -
+							NIGHT
+						</p>
+						<p lang="ml">മഴ. രമേഷ് നനഞ്ഞു കൊണ്ട് കടയിലേക്ക് ഓടിക്കയറുന്നു.</p>
+						<p class="cue" lang="ml">ബിന്ദു</p>
+						<p class="speech">Last bus പോയി.</p>
+						<label class="cue" for="say" lang="ml">രമേഷ്</label>
+						<textarea
+							id="say"
+							rows="2"
+							maxlength="90"
+							placeholder="Type here"
+							autocomplete="off"
+							autocorrect="off"
+							autocapitalize="off"
+							spellcheck="false"
+						></textarea>
+						<button
+							type="button"
+							class="lang"
+							id="say-lang"
+							aria-pressed="true"
+							aria-label="Switch between Malayalam and English typing"
+						>
+							മലയാളം
 						</button>
 					</div>
 				</div>
-				<div class="sheet">
-					<p class="slug"><span>1.</span> EXT. ചായക്കട - NIGHT</p>
-					<p>മഴ. രമേഷ് നനഞ്ഞു കൊണ്ട് കടയിലേക്ക് ഓടിക്കയറുന്നു.</p>
-					<p class="cue">കടക്കാരൻ</p>
-					<p class="speech">Last bus പോയി.</p>
-					<label class="cue" for="say">രമേഷ്</label>
-					<textarea
-						id="say"
-						rows="2"
-						maxlength="90"
-						placeholder="Type here"
-						autocomplete="off"
-						autocorrect="off"
-						autocapitalize="off"
-						spellcheck="false"
-					></textarea>
-					<div class="mode">
-						<button type="button" id="lang" aria-pressed="true">Typing in Malayalam</button>
-					</div>
-				</div>
 			</section>
-
-			<section class="pale" id="guide" aria-labelledby="guide-title">
+			<section class="part night" id="cards" aria-labelledby="c-title">
 				<div class="wrap">
-					<div class="copy">
-						<h2 id="guide-title">Two keys do the formatting</h2>
-						<p>
-							Press Enter or Tab, and Scriptty sets up the next part of the script. It capitalises
-							scene headings, numbers the scenes and suggests character names you have already used.
-						</p>
+					<div class="head">
+						<h2 id="c-title">See the whole film as cards</h2>
+						<div>
+							<p>
+								Every scene gets a card, drawn for its time of day. Add the location, shoot date,
+								extras and notes. When the dates are in, print a shoot list for each day.
+							</p>
+						</div>
 					</div>
-					<div class="guide">
+					<div class="slide">
 						<img
 							class="shot"
-							src="img/writing.webp"
+							src="img/cards-1200.webp"
+							srcset="img/cards-1200.webp 1200w, img/cards-2400.webp 2400w"
+							sizes="(max-width: 800px) 780px, (max-width: 1290px) calc(100vw - 48px), 1240px"
 							width="2400"
-							height="1440"
+							height="1500"
 							loading="lazy"
-							alt="Scriptty’s writing view: a list of scenes on the left, the script in the middle and scene notes on the right"
+							decoding="async"
+							alt="Scene cards in Scriptty at night: ten scenes with drawings for night, dawn, day and dusk, each with its characters, date and location"
 						/>
-						<table>
-							<caption>
-								Keys to know
-							</caption>
-							<tbody>
-								<tr>
-									<th scope="row"><kbd>Enter</kbd></th>
-									<td>Next part of the script</td>
-								</tr>
-								<tr>
-									<th scope="row"><kbd>Tab</kbd></th>
-									<td>From action to a character</td>
-								</tr>
-								<tr>
-									<th scope="row"><kbd>Shift</kbd> <kbd>Enter</kbd></th>
-									<td>New scene</td>
-								</tr>
-								<tr>
-									<th scope="row"><kbd>Ctrl</kbd> <kbd>Space</kbd></th>
-									<td>Malayalam or English</td>
-								</tr>
-								<tr>
-									<th scope="row"><kbd>Cmd</kbd> <kbd>K</kbd></th>
-									<td>Find any scene or command</td>
-								</tr>
-							</tbody>
-						</table>
 					</div>
-					<p class="small">On Windows and Linux, use Ctrl in place of Cmd.</p>
 				</div>
 			</section>
-
-			<section class="wrap" aria-labelledby="print-title">
-				<div class="copy">
-					<h2 id="print-title">One script, printed either way</h2>
-					<p>
-						Write once, then choose the page your crew is used to. These two PDFs came from the same
-						file.
-					</p>
-				</div>
-				<div class="pages">
-					<figure>
-						<img
-							src="img/pdf-hollywood.webp"
-							width="1240"
-							height="1300"
-							loading="lazy"
-							alt="A script page in Hollywood format, with dialogue centred under each character’s name"
-						/>
-						<figcaption>Hollywood, one column</figcaption>
-					</figure>
-					<figure>
-						<img
-							src="img/pdf-indian.webp"
-							width="1240"
-							height="1300"
-							loading="lazy"
-							alt="The same script page in Indian format, with action on the left and dialogue on the right"
-						/>
-						<figcaption>Indian, two columns</figcaption>
-					</figure>
+			<section class="part turmeric" id="formats" aria-labelledby="f-title">
+				<div class="wrap">
+					<div class="head">
+						<h2 id="f-title">Print it the way your crew reads it</h2>
+						<div>
+							<p>
+								Some crews want one column, some want two. Write once and choose when you export.
+								These two pages come from the same script.
+								<a href="malayalam-screenplay-format/">How the two formats work</a>
+							</p>
+						</div>
+					</div>
+					<div class="pages">
+						<figure>
+							<figcaption>Hollywood, one column</figcaption>
+							<img
+								src="img/pdf-hollywood.webp"
+								width="1100"
+								height="964"
+								loading="lazy"
+								decoding="async"
+								alt="A Malayalam script page in Hollywood format, with dialogue centred under each character’s name"
+							/>
+						</figure>
+						<figure>
+							<figcaption>Indian, two columns</figcaption>
+							<img
+								src="img/pdf-indian.webp"
+								width="1100"
+								height="964"
+								loading="lazy"
+								decoding="async"
+								alt="The same Malayalam script in Indian format, with action on the left and dialogue on the right"
+							/>
+						</figure>
+					</div>
 				</div>
 			</section>
-
-			<section class="pale" aria-labelledby="shoot-title">
-				<div class="wrap shoot">
-					<div class="copy">
-						<h2 id="shoot-title">Plan the shoot from the same file</h2>
+			<section class="part day" id="story" aria-labelledby="s-title">
+				<div class="wrap beside">
+					<div>
+						<h2 id="s-title">Start before the first scene</h2>
 						<p>
-							Every scene gets a card for its location, shoot date, extras and notes. When the dates
-							are in, export a daily shoot list for the crew.
+							Story takes you from a one-line idea to a synopsis, a treatment and the full
+							narrative. Each step keeps the one before it beside you.
+						</p>
+						<p>
+							None of it has to come first. You can go straight to the script and fill it in later.
 						</p>
 					</div>
-					<img
-						class="shot"
-						src="img/cards.webp"
-						width="2400"
-						height="1010"
-						loading="lazy"
-						alt="Scene cards in Scriptty, each with a location, shoot date, extras and notes"
-					/>
+					<div class="slide">
+						<img
+							class="shot"
+							src="img/story-1200.webp"
+							srcset="img/story-1200.webp 1200w, img/story-2400.webp 2400w"
+							sizes="(max-width: 800px) 780px, (max-width: 1290px) calc(100vw - 48px), 1240px"
+							width="2400"
+							height="1433"
+							loading="lazy"
+							decoding="async"
+							alt="Scriptty’s Story view: idea, synopsis, treatment and narrative as steps on the left, and the synopsis being written"
+						/>
+					</div>
 				</div>
 			</section>
-
-			<section class="wrap" aria-labelledby="more-title">
-				<h2 id="more-title">Also in the app</h2>
-				<dl class="more">
-					<div>
-						<dt>Web series</dt>
-						<dd>Keep every episode in one file, each with its own scenes and cards.</dd>
-					</div>
-					<div>
-						<dt>Final Draft and Fountain</dt>
-						<dd>Open scripts from both. Send Fountain or plain text back.</dd>
-					</div>
-					<div>
-						<dt>Story pages</dt>
-						<dd>Write the idea, synopsis and treatment beside the script.</dd>
-					</div>
-					<div>
-						<dt>Crash recovery</dt>
-						<dd>If the power goes, Scriptty offers your unsaved work when you return.</dd>
-					</div>
-				</dl>
+			<section class="part" aria-labelledby="m-title">
+				<div class="wrap">
+					<h2 id="m-title">Also in the app</h2>
+					<dl class="more">
+						<div>
+							<dt>Web series</dt>
+							<dd>
+								Keep every episode in one file, each with its own scenes, cards and front page.
+							</dd>
+						</div>
+						<div>
+							<dt>Final Draft and Fountain</dt>
+							<dd>Open scripts from both. Send Fountain or plain text back.</dd>
+						</div>
+						<div>
+							<dt>Crash recovery</dt>
+							<dd>If the power goes, Scriptty offers your unsaved work when you return.</dd>
+						</div>
+						<div>
+							<dt>Statistics</dt>
+							<dd>See your pages, scenes and words, and how much each character speaks.</dd>
+						</div>
+						<div>
+							<dt>Light and dark</dt>
+							<dd>Work in day or night colours. The script page stays paper.</dd>
+						</div>
+						<div>
+							<dt>A guide inside</dt>
+							<dd>Short lessons that you try as you read, in the Help menu.</dd>
+						</div>
+					</dl>
+				</div>
 			</section>
-
-			<section class="wrap" id="questions" aria-labelledby="q-title">
+			<section class="part wrap questions" id="questions" aria-labelledby="q-title">
 				<h2 id="q-title">Questions</h2>
 				<div class="faq">
 					<details>
@@ -524,25 +592,43 @@
 						</p>
 					</details>
 					<details>
-						<summary>Which Malayalam keyboards does it have?</summary>
+						<summary>How do I type Malayalam in it?</summary>
 						<p>
-							Mozhi, Inscript 1 and Inscript 2. You don’t need to set up anything in Mac, Windows or
-							Linux.
+							Press Ctrl and Space, then type the way the word sounds: <b>mazha</b> becomes മഴ. This
+							is the Mozhi layout. Inscript 1 and Inscript 2 are there too. You don’t need to set up
+							a keyboard on your computer.
 						</p>
+					</details>
+					<details>
+						<summary>Can I open my Final Draft scripts?</summary>
+						<p>
+							Yes. Scriptty opens .fdx files from Final Draft and .fountain files. To move a script
+							to another app, export it as Fountain, which most screenwriting apps can open.
+						</p>
+					</details>
+					<details>
+						<summary>Does it make the two-column format used in India?</summary>
+						<p>
+							Yes. When you export a PDF, choose Hollywood for one column or Indian for action on
+							the left and dialogue on the right. You can print the same script both ways.
+						</p>
+					</details>
+					<details>
+						<summary>Can I use it only in English?</summary>
+						<p>Yes. You can write a whole script in English and never switch to Malayalam.</p>
 					</details>
 					<details>
 						<summary>Which computers does it run on?</summary>
 						<p>
-							Macs with Apple silicon or Intel, Windows PCs, and Linux with a .deb package or an
-							AppImage.
+							Macs with Apple silicon or Intel, Windows PCs, and Linux with a .deb, an .rpm or an
+							AppImage. It does not run on phones or tablets.
 						</p>
 					</details>
 				</div>
 			</section>
-
-			<section class="morning" aria-labelledby="end-title">
+			<section class="night end" aria-labelledby="e-title">
 				<div class="wrap">
-					<h2 id="end-title">Start your first scene</h2>
+					<h2 id="e-title">Start your first scene</h2>
 					<div class="get" data-downloads>
 						<a
 							class="btn"
@@ -552,60 +638,69 @@
 						>
 					</div>
 				</div>
-				<svg
-					class="scene"
-					viewBox="0 0 1440 500"
-					preserveAspectRatio="xMinYMax slice"
-					role="img"
-					aria-label="The same tea shop in the morning. The man is asleep on the bench as the first bus arrives."
-				>
-					<circle class="sun" cx="1010" cy="150" r="58" />
-					<g class="line faint">
-						<use href="#palm" transform="translate(752 440) scale(1.12)" />
-						<use href="#palm" transform="translate(890 440) scale(.76)" />
-						<path d="M0 64C240 128 560 128 812 74C1010 128 1240 128 1440 62" />
-						<path d="M812 440V52M782 74H842M790 92H834" />
-						<path d="M1236 36q12-12 22 0q10-12 22 0M1130 62q12-12 22 0q10-12 22 0" />
-					</g>
-					<g class="line">
-						<use href="#shop" />
-						<!-- shop sign: ചായക്കട means tea shop -->
-						<path
-							class="fill"
-							d="M214 92L212 44Q212 36 220 36C280 31 352 31 412 36Q420 36 420 44L418 92C352 87 280 87 214 92Z"
-						/>
-						<text class="sign" x="316" y="76" text-anchor="middle">ചായക്കട</text>
-						<use href="#bus" transform="translate(1394 0) scale(-1 1)" />
-						<path d="M0 440H1440" />
-						<path
-							class="faint"
-							d="M60 474H180M300 474H420M540 474H660M780 474H900M1020 474H1140M1260 474H1380"
-						/>
-						<path
-							d="M444 184V262M436 262H452V272C466 278 468 302 444 304C420 302 422 278 436 272Z"
-						/>
-						<!-- asleep on the bench -->
-						<path
-							class="fill"
-							d="M606 390C612 366 640 360 664 364L700 350Q712 346 718 356L738 390ZM700 350L694 390"
-						/>
-						<circle class="fill" cx="586" cy="372" r="19" />
-						<path d="M570 362C576 348 600 350 604 366C592 362 580 360 570 362Z" />
-						<path d="M620 372C628 384 646 384 660 374" />
-					</g>
-				</svg>
+				<div class="fan" aria-hidden="true">
+					<img
+						src="img/front-1.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-2.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-3.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-4.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-5.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-6.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/><img
+						src="img/front-7.webp"
+						width="420"
+						height="594"
+						loading="lazy"
+						decoding="async"
+						alt=""
+					/>
+				</div>
 			</section>
 		</main>
-
-		<footer class="night" id="credits">
+		<footer>
 			<div class="wrap foot">
 				<div>
 					<h2>Made by</h2>
-					<p>
-						<a href="https://stultus.in">Hrishikesh Bhaskaran</a>,
-						<a href="https://hiran.in">Hiran Venugopalan</a> and
-						<a href="mailto:dreamingnomad@gmail.com">Abraham Joseph</a>
-					</p>
+					<ul>
+						<li><a href="https://stultus.in">Hrishikesh Bhaskaran</a></li>
+						<li><a href="https://hiran.in">Hiran Venugopalan</a></li>
+						<li><a href="mailto:dreamingnomad@gmail.com">Abraham Joseph</a></li>
+					</ul>
 				</div>
 				<div>
 					<h2>With thanks to</h2>
@@ -613,20 +708,26 @@
 				</div>
 				<div>
 					<h2>Take part</h2>
-					<p>
-						<a href="https://github.com/stultus/scriptty/issues">Report a problem</a>,
-						<a href="https://github.com/stultus/scriptty">read the code</a> or
-						<a href="https://github.com/stultus/scriptty/releases">find older versions</a>
-					</p>
+					<ul>
+						<li><a href="https://github.com/stultus/scriptty/issues">Report a problem</a></li>
+						<li><a href="https://github.com/stultus/scriptty">Read the code</a></li>
+						<li><a href="https://github.com/stultus/scriptty/releases">Older versions</a></li>
+					</ul>
+				</div>
+				<div>
+					<h2>Read more</h2>
+					<ul>
+						<li><a href="malayalam-screenplay-format/">How to format a Malayalam screenplay</a></li>
+						<li><a href="ml/" lang="ml" hreflang="ml">ഈ പേജ് മലയാളത്തിൽ</a></li>
+					</ul>
 				</div>
 				<p class="small">
 					Scriptty is
 					<a href="https://github.com/stultus/scriptty/blob/main/LICENSE">MIT licensed</a>. Set in
-					Nupuram and Manjari by <a href="https://smc.org.in">Swathanthra Malayalam Computing</a>.
+					Manjari by <a href="https://smc.org.in">Swathanthra Malayalam Computing</a>. This website
+					counts visits with Google Analytics. The app does not.
 				</p>
 			</div>
 		</footer>
-
-		<script type="module" src="site.js"></script>
 	</body>
 </html>

@@ -249,7 +249,7 @@ if (maker) {
 		dusk: ['#331b4c', '#fbe7ee', '#ff8a5c', '#331b4c'],
 		morning: ['#e8eefb', '#0b1d5b', '#0b1d5b', '#ffffff']
 	};
-	// The scenes of the script in the pictures below: how long, and in what light
+	// The scenes of a made-up film: how long, and in what light
 	const SCENES = [
 		[0.72, 'night'],
 		[0.37, 'night'],
@@ -375,7 +375,7 @@ if (say) {
 			typing = setInterval(() => {
 				if (keys.length) box.type(keys.shift());
 				else clearInterval(typing);
-			}, 110);
+			}, 70);
 		});
 	}
 }

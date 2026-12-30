@@ -15,7 +15,7 @@ export default defineConfig(
 	// nested gitignores. Cargo writes its build artifacts and Tauri's
 	// generated capability/permission schemas under src-tauri/, both of
 	// which carry `.js` / `.json` files eslint can't (and shouldn't) parse.
-	{ ignores: ['src-tauri/target/**', 'src-tauri/gen/**'] },
+	{ ignores: ['src-tauri/target/**', 'src-tauri/gen/**', 'docs/scriptty.js'] },
 	js.configs.recommended,
 	...ts.configs.recommended,
 	...svelte.configs.recommended,
